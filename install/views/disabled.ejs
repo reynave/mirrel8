@@ -1,0 +1,21 @@
+<%- include('partials/header') %>
+
+<section class="inst-card">
+  <p class="inst-eyebrow">Installer nonaktif</p>
+  <h1>Instalasi Tidak Tersedia</h1>
+  <p class="inst-lead">
+    Wizard instalasi dimatikan ketika aplikasi berjalan dengan <code>NODE_ENV=production</code> untuk mencegah
+    perubahan konfigurasi database dari browser.
+  </p>
+
+  <div class="inst-alert inst-alert-danger">
+    <p>Jalankan server tanpa mode production (mis. <code>NODE_ENV=development</code>) jika memang perlu instalasi ulang,
+    atau jalankan <code>npm run db:setup</code> dari terminal server.</p>
+  </div>
+
+  <div class="inst-actions">
+    <a class="inst-btn inst-btn-primary" href="/">Buka Website</a>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

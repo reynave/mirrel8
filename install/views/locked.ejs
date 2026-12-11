@@ -1,0 +1,39 @@
+<%- include('partials/header') %>
+
+<% const installedAt = lock.installed_at ? new Date(lock.installed_at).toLocaleString('id-ID') : '-'; %>
+
+<section class="inst-card">
+  <p class="inst-eyebrow">Installer terkunci</p>
+  <h1>Aplikasi Sudah Terpasang</h1>
+  <p class="inst-lead">
+    Wizard mendeteksi file penanda <code>install/installed.lock</code>, jadi proses instalasi tidak dijalankan ulang
+    secara tidak sengaja.
+  </p>
+
+  <div class="inst-summary">
+    <p><span>Database</span><strong><%= lock.database || '-' %></strong></p>
+    <p><span>Host</span><strong><%= lock.host || '-' %></strong></p>
+    <p><span>Admin</span><strong><%= lock.admin_email || '-' %></strong></p>
+    <p><span>Waktu instalasi</span><strong><%= installedAt %></strong></p>
+    <p><span>Halaman demo</span><strong><%= lock.demo_pages || 0 %></strong></p>
+    <p><span>Post demo</span><strong><%= lock.demo_posts || 0 %></strong></p>
+  </div>
+
+  <h2 class="inst-subtitle">Ingin mengulang instalasi?</h2>
+  <ol class="inst-list">
+    <li>Hapus file <code>server/install/installed.lock</code>, lalu buka <code>/install</code> kembali.</li>
+    <li>Atau buka <a href="<%= baseUrl %>/database?force=1">wizard mode paksa</a> tanpa menghapus penanda.</li>
+    <li>Untuk instalasi lewat terminal, jalankan <code>npm run db:setup</code>.</li>
+  </ol>
+
+  <div class="inst-alert inst-alert-info">
+    <p>Mode paksa menjalankan ulang skema dan memperbarui akun admin, tetapi tidak menghapus data yang sudah ada.</p>
+  </div>
+
+  <div class="inst-actions">
+    <a class="inst-btn inst-btn-ghost" href="<%= baseUrl %>/database?force=1">Instalasi Ulang</a>
+    <a class="inst-btn inst-btn-primary" href="/">Buka Website</a>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

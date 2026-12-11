@@ -1,0 +1,76 @@
+<%- include('partials/header') %>
+
+<% const fieldErrors = {}; %>
+<% (Array.isArray(errors) ? errors : []).forEach(function (item) { fieldErrors[item.field] = item.message; }); %>
+
+<section class="inst-card">
+  <p class="inst-eyebrow">Langkah 2 dari 3</p>
+  <h1>Akun Administrator</h1>
+  <p class="inst-lead">
+    Akun ini dipakai untuk login ke REST API (<code>POST /api/v1/auth/login</code>) dan mengelola halaman serta post.
+    Gunakan password yang kuat.
+  </p>
+
+  <div class="inst-summary">
+    <p><span>Database</span><strong><%= databaseInfo.database %></strong></p>
+    <p><span>Host</span><strong><%= databaseInfo.host %>:<%= databaseInfo.port %></strong></p>
+    <p><span>User</span><strong><%= databaseInfo.user %></strong></p>
+    <% if (inspect) { %>
+      <p><span>Data saat ini</span><strong><%= inspect.users %> user &middot; <%= inspect.pages %> halaman &middot; <%= inspect.posts %> post</strong></p>
+    <% } %>
+  </div>
+
+  <%- include('partials/alerts') %>
+
+  <form method="post" action="<%= baseUrl %>/admin" class="inst-form" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <div class="inst-grid">
+      <div class="inst-field inst-field-wide">
+        <label for="name">Nama administrator</label>
+        <input class="inst-input <%= fieldErrors.name ? 'is-invalid' : '' %>" type="text" id="name" name="name"
+               value="<%= values.name %>" placeholder="Administrator MIRREL" maxlength="100" required>
+        <% if (fieldErrors.name) { %><p class="inst-field-error"><%= fieldErrors.name %></p><% } %>
+      </div>
+
+      <div class="inst-field inst-field-wide">
+        <label for="email">Email login</label>
+        <input class="inst-input <%= fieldErrors.email ? 'is-invalid' : '' %>" type="email" id="email" name="email"
+               value="<%= values.email %>" placeholder="admin@domain.com" maxlength="150" required>
+        <% if (fieldErrors.email) { %><p class="inst-field-error"><%= fieldErrors.email %></p><% } %>
+        <p class="inst-help">Email ini menjadi identitas login Anda.</p>
+      </div>
+
+      <div class="inst-field">
+        <label for="password">Password</label>
+        <input class="inst-input <%= fieldErrors.password ? 'is-invalid' : '' %>" type="password" id="password" name="password"
+               placeholder="Minimal 8 karakter" minlength="8" required>
+        <% if (fieldErrors.password) { %><p class="inst-field-error"><%= fieldErrors.password %></p><% } %>
+      </div>
+
+      <div class="inst-field">
+        <label for="password_confirm">Ulangi password</label>
+        <input class="inst-input <%= fieldErrors.password_confirm ? 'is-invalid' : '' %>" type="password" id="password_confirm"
+               name="password_confirm" placeholder="Ulangi password" minlength="8" required>
+        <% if (fieldErrors.password_confirm) { %><p class="inst-field-error"><%= fieldErrors.password_confirm %></p><% } %>
+      </div>
+    </div>
+
+    <label class="inst-checkbox" for="seedDemo">
+      <input type="checkbox" id="seedDemo" name="seedDemo" value="1" <%= values.seedDemo ? 'checked' : '' %>>
+      <span>Tambahkan data contoh (akun editor + 3 halaman + 4 post demo)</span>
+    </label>
+
+    <div class="inst-actions">
+      <a class="inst-btn inst-btn-ghost" href="<%= baseUrl %>/database">Kembali</a>
+      <button class="inst-btn inst-btn-primary" type="submit">Selesaikan Instalasi</button>
+    </div>
+  </form>
+
+  <p class="inst-hint">
+    Setelah selesai, wizard akan menulis file <code>.env</code> (termasuk <code>JWT_SECRET</code> baru) dan
+    membuat penanda <code>install/installed.lock</code>.
+  </p>
+</section>
+
+<%- include('partials/footer') %>

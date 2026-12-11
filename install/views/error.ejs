@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+
+<section class="inst-card">
+  <p class="inst-eyebrow">Gagal</p>
+  <h1>Terjadi Kesalahan</h1>
+  <p class="inst-lead">Wizard tidak dapat melanjutkan proses instalasi.</p>
+
+  <div class="inst-alert inst-alert-danger" role="alert">
+    <p><%= message %></p>
+  </div>
+
+  <% if (detail) { %>
+    <details class="inst-details">
+      <summary>Detail teknis</summary>
+      <pre><%= detail %></pre>
+    </details>
+  <% } %>
+
+  <div class="inst-actions">
+    <a class="inst-btn inst-btn-ghost" href="<%= baseUrl %>/database">Kembali ke Langkah 1</a>
+    <a class="inst-btn inst-btn-primary" href="<%= baseUrl %>">Muat Ulang Wizard</a>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

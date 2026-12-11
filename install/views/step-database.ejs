@@ -1,0 +1,77 @@
+<%- include('partials/header') %>
+
+<% const fieldErrors = {}; %>
+<% (Array.isArray(errors) ? errors : []).forEach(function (item) { fieldErrors[item.field] = item.message; }); %>
+
+<section class="inst-card">
+  <p class="inst-eyebrow">Langkah 1 dari 3</p>
+  <h1>Hubungkan ke Database</h1>
+  <p class="inst-lead">
+    Masukkan kredensial MySQL/MariaDB Anda. Wizard akan membuat database bila belum ada,
+    lalu menjalankan skema <code>database/schema.sql</code> secara otomatis.
+  </p>
+
+  <%- include('partials/alerts') %>
+
+  <% if (force) { %>
+    <div class="inst-alert inst-alert-warning">
+      <p><strong>Mode instalasi ulang aktif.</strong> Data yang sudah ada tidak dihapus, tetapi skema akan dijalankan kembali
+      dan akun administrator pada langkah berikutnya akan diperbarui.</p>
+    </div>
+  <% } %>
+
+  <form method="post" action="<%= baseUrl %>/database" class="inst-form" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (force) { %><input type="hidden" name="force" value="1"><% } %>
+
+    <div class="inst-grid">
+      <div class="inst-field inst-field-wide">
+        <label for="host">Host database</label>
+        <input class="inst-input <%= fieldErrors.host ? 'is-invalid' : '' %>" type="text" id="host" name="host"
+               value="<%= values.host %>" placeholder="127.0.0.1" required>
+        <% if (fieldErrors.host) { %><p class="inst-field-error"><%= fieldErrors.host %></p><% } %>
+        <p class="inst-help">Gunakan <code>127.0.0.1</code> atau <code>localhost</code> untuk server lokal.</p>
+      </div>
+
+      <div class="inst-field">
+        <label for="port">Port</label>
+        <input class="inst-input <%= fieldErrors.port ? 'is-invalid' : '' %>" type="number" id="port" name="port"
+               value="<%= values.port %>" min="1" max="65535" placeholder="3306" required>
+        <% if (fieldErrors.port) { %><p class="inst-field-error"><%= fieldErrors.port %></p><% } %>
+      </div>
+
+      <div class="inst-field">
+        <label for="user">User database</label>
+        <input class="inst-input <%= fieldErrors.user ? 'is-invalid' : '' %>" type="text" id="user" name="user"
+               value="<%= values.user %>" placeholder="root" required>
+        <% if (fieldErrors.user) { %><p class="inst-field-error"><%= fieldErrors.user %></p><% } %>
+      </div>
+
+      <div class="inst-field">
+        <label for="password">Password database</label>
+        <input class="inst-input <%= fieldErrors.password ? 'is-invalid' : '' %>" type="password" id="password" name="password"
+               value="<%= values.password %>" placeholder="(kosongkan bila tanpa password)">
+        <% if (fieldErrors.password) { %><p class="inst-field-error"><%= fieldErrors.password %></p><% } %>
+      </div>
+
+      <div class="inst-field">
+        <label for="database">Nama database</label>
+        <input class="inst-input <%= fieldErrors.database ? 'is-invalid' : '' %>" type="text" id="database" name="database"
+               value="<%= values.database %>" placeholder="cms_mirrel9" required>
+        <% if (fieldErrors.database) { %><p class="inst-field-error"><%= fieldErrors.database %></p><% } %>
+        <p class="inst-help">Huruf, angka, dan garis bawah. Akan dibuat otomatis bila belum ada.</p>
+      </div>
+    </div>
+
+    <div class="inst-actions">
+      <button class="inst-btn inst-btn-ghost" type="submit" name="action" value="test">Uji Koneksi</button>
+      <button class="inst-btn inst-btn-primary" type="submit" name="action" value="next">Buat Database &amp; Lanjut</button>
+    </div>
+  </form>
+
+  <p class="inst-hint">
+    Ingin instalasi lewat terminal? Jalankan <code>npm run db:setup</code> dari folder <code>server</code>.
+  </p>
+</section>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,52 @@
+<%- include('partials/header') %>
+
+<% const installedAt = summary.installedAt ? new Date(summary.installedAt).toLocaleString('id-ID') : '-'; %>
+
+<section class="inst-card">
+  <p class="inst-eyebrow">Langkah 3 dari 3</p>
+  <h1>Instalasi Selesai 🎉</h1>
+  <p class="inst-lead">
+    Database sudah siap dan file konfigurasi telah ditulis. Restart server agar konfigurasi baru dipakai.
+  </p>
+
+  <div class="inst-alert inst-alert-success" role="status">
+    <p><strong>Berhasil.</strong> Skema tabel dibuat, akun administrator tersimpan, dan <code>.env</code> diperbarui.</p>
+  </div>
+
+  <div class="inst-summary">
+    <p><span>Database</span><strong><%= summary.database %></strong></p>
+    <p><span>Host</span><strong><%= summary.host %></strong></p>
+    <p><span>User database</span><strong><%= summary.user %></strong></p>
+    <p><span>Admin</span><strong><%= summary.adminName %> &lt;<%= summary.adminEmail %>&gt;</strong></p>
+    <p><span>Data demo</span><strong><%= summary.editorCreated ? 'akun editor ditambahkan' : 'akun editor sudah ada/tidak dibuat' %>, <%= summary.pagesCreated %> halaman &amp; <%= summary.postsCreated %> post demo</strong></p>
+    <p><span>Waktu</span><strong><%= installedAt %></strong></p>
+    <p><span>File konfigurasi</span><strong><%= summary.envPath %></strong></p>
+    <p><span>Penanda instalasi</span><strong><%= summary.lockPath %></strong></p>
+  </div>
+
+  <h2 class="inst-subtitle">Langkah selanjutnya</h2>
+  <ol class="inst-list">
+    <li>Hentikan lalu jalankan ulang server: <code>npm run dev</code>.</li>
+    <li>Buka website di <a href="/">halaman utama</a> atau cek <a href="/api/v1/health">/api/v1/health</a>.</li>
+    <li>Login API lewat <code>POST /api/v1/auth/login</code> memakai email administrator di atas.</li>
+    <li>Ganti password default akun demo bila Anda membuat data contoh.</li>
+  </ol>
+
+  <% if (summary.editorCreated) { %>
+    <div class="inst-summary inst-summary-compact">
+      <p><span>Akun editor demo</span><strong><%= demoEditor.email %> / <%= demoEditor.password %></strong></p>
+    </div>
+  <% } %>
+
+  <div class="inst-alert inst-alert-warning">
+    <p><strong>Catatan keamanan:</strong> wizard ini menulis <code>JWT_SECRET</code> baru sehingga token lama tidak berlaku lagi.
+    Setelah instalasi di server production, hapus folder <code>install/</code>.</p>
+  </div>
+
+  <div class="inst-actions">
+    <a class="inst-btn inst-btn-ghost" href="<%= baseUrl %>/database?force=1">Instalasi Ulang</a>
+    <a class="inst-btn inst-btn-primary" href="/">Buka Website</a>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

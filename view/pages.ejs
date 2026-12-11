@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <%- include('partials/head') %>
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <%
+    // Semua data berasal dari satu objek locals milik controller `renderPage`
+    // (page, posts, navigation, breadcrumb, children, pagination) dan langsung
+    // dipakai dengan nama key-nya. Hanya `trail` yang perlu variabel karena
+    // hasil filter itu dipakai dua kali: untuk item dan untuk `trail.length`
+    // (deteksi item terakhir). Landing page dilewati karena sudah diwakili
+    // tautan "Beranda".
+    const trail = (breadcrumb || []).filter((item, index) => !(index === 0 && Number(item.landingPage) === 1));
+  %>
+
+  <main>
+
+    <section class="page-head">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <%# Landing page sudah diwakili tautan Beranda, jadi jangan diulang %>
+          <a href="/">Beranda</a>
+          <% trail.forEach((item, index) => { %>
+            <span aria-hidden="true">/</span>
+            <% if (index === trail.length - 1) { %>
+              <span><%= item.name %></span>
+            <% } else { %>
+              <a href="<%= pageHref(item) %>"><%= item.name %></a>
+            <% } %>
+          <% }) %>
+        </nav>
+
+        <h1><%= page.name %></h1>
+        <p>
+          <%= page.metadataDescription || 'Halaman navigator dari tabel pages, berisi post yang menempel lewat pagesId.' %>
+        </p>
+      </div>
+    </section>
+
+    <section class="page-body">
+      <div class="container">
+
+        <pre><%= // JSON.stringify(children, null, 2) %></pre>
+
+        <% if (children && children.length) { %>
+          <div class="page-children">
+            <span class="muted">Sub halaman:</span>
+            <% children.forEach((item) => { %>
+              <a class="page-link" href="<%= pageHref(item) %>"><%= item.name %></a>
+            <% }) %>
+          </div>
+        <% } %>
+
+        <% if (!posts || !posts.length) { %>
+          <div class="empty-state">
+            <h3>Halaman ini belum memiliki post</h3>
+            <p>
+              Tambahkan konten lewat <code>POST /api/v1/posts</code> dengan
+              <code>pagesId = <%= page.id %></code>, atau lihat semua post di
+              <a href="/post">/post</a>.
+            </p>
+          </div>
+        <% } else { %>
+          <div class="grid grid-3">
+            <% posts.forEach((item) => { %>
+              <article class="card">
+                <p class="card-meta">
+                  <%= item.category || 'Post' %>
+                  &middot;
+                  <%= formatDate(item.publishedDate) %>
+                </p>
+                <h3>
+                  <a href="<%= postHref(item) %>"><%= item.title %></a>
+                </h3>
+                <p><%= truncate(plainText(item.content), 150) %></p>
+                <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
+              </article>
+            <% }) %>
+          </div>
+
+          <% if (pagination) { %>
+            <div class="pagination">
+              <div>
+                <% if (pagination.hasPrevPage) { %>
+                  <a class="page-link" href="<%= pageHref(page) %>?page=<%= pagination.page - 1 %>">&larr; Sebelumnya</a>
+                <% } %>
+              </div>
+              <p class="page-info">
+                Halaman <%= pagination.page %> dari <%= pagination.totalPages || 1 %>
+                &middot; <%= pagination.total %> post
+              </p>
+              <div>
+                <% if (pagination.hasNextPage) { %>
+                  <a class="page-link" href="<%= pageHref(page) %>?page=<%= pagination.page + 1 %>">Berikutnya &rarr;</a>
+                <% } %>
+              </div>
+            </div>
+          <% } %>
+        <% } %>
+      </div>
+    </section>
+  </main>
+
+  <%- include('partials/footer') %>
+</body>
+</html>
+

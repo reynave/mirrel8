@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <%- include('../partials/head') %>
+</head>
+<body>
+  <%- include('../partials/navbar') %>
+
+  <main>
+    <section class="error-shell">
+      <div class="container">
+        <div class="error-card">
+          <p class="error-code">404</p>
+          <h1>Halaman tidak ditemukan</h1>
+          <p>
+            Alamat <code><%= typeof url !== 'undefined' ? url : '/' %></code> tidak tersedia.
+            Periksa kembali URL atau kembali ke beranda.
+          </p>
+          <p>
+            <a class="btn btn-primary" href="/">Kembali ke Beranda</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <%- include('../partials/footer') %>
+</body>
+</html>

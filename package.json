@@ -1,0 +1,35 @@
+{
+  "name": "server",
+  "version": "9.0.0",
+  "description": "CMS MIRREL ver 9",
+  "main": "server.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "seed:dummy": "node scripts/seed-dummy-data.js",
+    "seed:leave": "node scripts/seed-leave-request.js",
+    "start": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "db:setup": "node database/setup.js",
+    "db:reset": "node database/setup.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "express-validator": "^7.3.2",
+    "helmet": "^8.2.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.2.0",
+    "mysql2": "^3.22.5",
+    "sanitize-html": "^2.18.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <%- include('../partials/head') %>
+</head>
+<body>
+  <%- include('../partials/navbar') %>
+
+  <main>
+    <section class="error-shell">
+      <div class="container">
+        <div class="error-card">
+          <p class="error-code"><%= typeof statusCode !== 'undefined' ? statusCode : 500 %></p>
+          <h1>Terjadi kesalahan</h1>
+          <p><%= typeof message !== 'undefined' ? message : 'Server tidak dapat memproses permintaan Anda.' %></p>
+          <% if (typeof stack !== 'undefined' && stack) { %>
+            <pre class="error-detail"><%= stack %></pre>
+          <% } %>
+          <p class="error-actions">
+            <a class="btn btn-primary" href="/">Kembali ke Beranda</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <%- include('../partials/footer') %>
+</body>
+</html>

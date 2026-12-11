@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <%- include('partials/head') %>
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <span class="badge">CMS MIRREL versi 9.0.0</span>
+          <h1>Selamat datang di <span class="accent">MIRREL 9</span></h1>
+          <p class="lead">
+            Starter website siap pakai: REST API bertenaga Express + MySQL dan halaman dinamis
+            dengan EJS. Semua kode tersusun rapi mengikuti alur router &rarr; controller &rarr; model.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/post">Jelajahi Post</a>
+            <a class="btn btn-ghost" href="/api/v1/health" target="_blank" rel="noopener">Cek REST API</a>
+          </div>
+          <ul class="hero-points">
+            <li>Autentikasi JWT + role</li>
+            <li>Navigator halaman + CRUD post</li>
+            <li>View EJS responsif</li>
+          </ul>
+        </div>
+
+        <aside class="hero-panel" aria-label="Contoh response API">
+          <p class="panel-label">Response GET /api/v1/health</p>
+          <pre class="code"><code>{
+  "success": true,
+  "message": "API berjalan normal",
+  "data": {
+    "application": "CMS MIRREL",
+    "version": "9.0.0",
+    "database": "up",
+    "uptime": 42
+  }
+}</code></pre>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Fondasi aplikasi</h2>
+          <p>Empat pilar yang sudah tersedia di dalam folder <code>server</code>.</p>
+        </div>
+
+        <div class="grid grid-4">
+          <article class="card">
+            <span class="card-icon">API</span>
+            <h3>REST API v1</h3>
+            <p>Endpoint JSON dengan format response konsisten, validasi input, dan autentikasi Bearer token.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon">EJS</span>
+            <h3>View EJS</h3>
+            <p>Halaman server-side rendering dengan EJS: partials dipakai seperlunya (head, navbar, footer), sisanya ditulis langsung di view.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon">MVC</span>
+            <h3>Struktur Modular</h3>
+            <p>Router, controller, model, dan helper dipisah supaya mudah dikembangkan menjadi CMS penuh.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon">SQL</span>
+            <h3>MySQL Siap Pakai</h3>
+            <p>Skema tabel <code>users</code>, <code>pages</code>, &amp; <code>post</code> plus data demo, cukup jalankan <code>npm run db:setup</code>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Post terbaru</h2>
+          <p>Data diambil dari tabel <code>post</code> melalui model, lalu dirender dengan EJS.</p>
+        </div>
+
+        <% if (databaseError) { %>
+          <div class="alert">
+            <strong>Database belum siap.</strong>
+            <%= databaseError %>
+          </div>
+        <% } %>
+
+        <% if (posts.length) { %>
+          <div class="grid grid-3">
+            <% posts.forEach((item) => { %>
+              <article class="card">
+                <p class="card-meta">
+                  <%= item.category || 'Post' %>
+                  &middot;
+                  <%= formatDate(item.publishedDate) %>
+                </p>
+                <h3>
+                  <a href="<%= postHref(item) %>"><%= item.title %></a>
+                </h3>
+                <p><%= truncate(plainText(item.content), 150) %></p>
+                <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
+              </article>
+            <% }) %>
+          </div>
+          <p class="section-more">
+            <a class="link" href="/post">Lihat semua post &rarr;</a>
+          </p>
+        <% } else if (!databaseError) { %>
+          <div class="empty-state">
+            <h3>Belum ada post yang dipublikasikan</h3>
+            <p>Tambahkan post lewat REST API <code>POST /api/v1/posts</code> menggunakan akun admin/editor.</p>
+          </div>
+        <% } %>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Endpoint REST API</h2>
+          <p>Base URL: <code>/api/v1</code> &middot; response selalu berformat <code>{ success, message, data }</code>.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="endpoints">
+            <thead>
+              <tr>
+                <th scope="col">Method</th>
+                <th scope="col">Endpoint</th>
+                <th scope="col">Akses</th>
+                <th scope="col">Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="method method-get">GET</span></td>
+                <td><code>/health</code></td>
+                <td>Publik</td>
+                <td>Status aplikasi &amp; koneksi database</td>
+              </tr>
+              <tr>
+                <td><span class="method method-post">POST</span></td>
+                <td><code>/auth/register</code></td>
+                <td>Publik</td>
+                <td>Registrasi user baru</td>
+              </tr>
+              <tr>
+                <td><span class="method method-post">POST</span></td>
+                <td><code>/auth/login</code></td>
+                <td>Publik</td>
+                <td>Login dan dapatkan token JWT</td>
+              </tr>
+              <tr>
+                <td><span class="method method-get">GET</span></td>
+                <td><code>/auth/me</code></td>
+                <td>Bearer token</td>
+                <td>Profil user yang sedang login</td>
+              </tr>
+              <tr>
+                <td><span class="method method-get">GET</span></td>
+                <td><code>/pages</code></td>
+                <td>Publik / token</td>
+                <td>Navigator halaman dengan <code>status</code>, <code>presence</code>, <code>landingPage</code></td>
+              </tr>
+              <tr>
+                <td><span class="method method-get">GET</span></td>
+                <td><code>/pages/:id/posts</code></td>
+                <td>Publik / token</td>
+                <td>Daftar post milik satu halaman (<code>pages.id = post.pagesId</code>)</td>
+              </tr>
+              <tr>
+                <td><span class="method method-post">POST</span></td>
+                <td><code>/pages</code></td>
+                <td>admin / editor</td>
+                <td>Membuat halaman navigator baru</td>
+              </tr>
+              <tr>
+                <td><span class="method method-get">GET</span></td>
+                <td><code>/posts</code></td>
+                <td>Publik / token</td>
+                <td>Daftar post dengan <code>page</code>, <code>limit</code>, <code>search</code>, <code>pagesId</code>, <code>category</code></td>
+              </tr>
+              <tr>
+                <td><span class="method method-post">POST</span></td>
+                <td><code>/posts</code></td>
+                <td>admin / editor</td>
+                <td>Membuat post pada salah satu halaman</td>
+              </tr>
+              <tr>
+                <td><span class="method method-put">PUT</span></td>
+                <td><code>/posts/:id</code></td>
+                <td>admin / editor</td>
+                <td>Memperbarui post</td>
+              </tr>
+              <tr>
+                <td><span class="method method-delete">DELETE</span></td>
+                <td><code>/posts/:id</code></td>
+                <td>admin / editor</td>
+                <td>Menghapus post</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="alert alert-success alert-spaced">
+          <strong>Akun demo hasil <code>npm run db:setup</code></strong>
+          Email: <code>admin@mirrel9.local</code> &middot; Password: <code>Admin#12345</code> &mdash; segera ganti setelah login pertama.
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <%- include('partials/footer') %>
+</body>
+</html>

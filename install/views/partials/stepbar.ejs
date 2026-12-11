@@ -1,0 +1,13 @@
+<% const currentStep = typeof step === 'number' ? step : 0; %>
+<% const steps = [{ num: 1, label: 'Database' }, { num: 2, label: 'Administrator' }, { num: 3, label: 'Selesai' }]; %>
+<% if (currentStep > 0) { %>
+  <ol class="inst-steps">
+    <% steps.forEach(function (item) { %>
+      <% const state = currentStep === item.num ? 'is-active' : (currentStep > item.num ? 'is-done' : 'is-idle'); %>
+      <li class="inst-step <%= state %>">
+        <span class="inst-step-num"><%= currentStep > item.num ? '✔' : item.num %></span>
+        <span class="inst-step-label"><%= item.label %></span>
+      </li>
+    <% }); %>
+  </ol>
+<% } %>

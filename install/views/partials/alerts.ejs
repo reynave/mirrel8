@@ -1,0 +1,19 @@
+<% const errorList = typeof errors !== 'undefined' && Array.isArray(errors) ? errors : []; %>
+<% const noticeData = typeof notice !== 'undefined' ? notice : null; %>
+
+<% if (noticeData) { %>
+  <div class="inst-alert inst-alert-<%= noticeData.type === 'success' ? 'success' : 'info' %>" role="status">
+    <p><%= noticeData.message %></p>
+  </div>
+<% } %>
+
+<% if (errorList.length) { %>
+  <div class="inst-alert inst-alert-danger" role="alert">
+    <p class="inst-alert-title">Periksa kembali data berikut:</p>
+    <ul>
+      <% errorList.forEach(function (item) { %>
+        <li><%= item.message %></li>
+      <% }); %>
+    </ul>
+  </div>
+<% } %>
