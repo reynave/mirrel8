@@ -1,0 +1,47 @@
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">M9</span>
+      <span class="brand-text">MIRREL<small>CMS versi 9</small></span>
+    </a>
+
+    <nav class="site-nav" aria-label="Navigasi utama">
+      <a href="/" class="<%= currentPath === '/' ? 'active' : '' %>">Beranda</a>
+      <%#
+        Menu dari tabel pages (status = 1 & presence = 1), landing page dilewati.
+        `navigation` berasal dari locals halaman (page.controller.renderPage);
+        route web lain memakai fallback middleware/navigation.middleware.js.
+        Pohon diratakan di sini supaya cukup satu forEach (tanpa partial rekursif);
+        `depth` hanya menentukan class `nav-level-N`, markupnya tetap satu baris link.
+      %>
+      <%
+        const flattenNav = (nodes, depth = 0, out = []) => {
+          (nodes || []).forEach((item) => {
+            out.push({ ...item, depth });
+            if (item.children && item.children.length) flattenNav(item.children, depth + 1, out);
+          });
+          return out;
+        };
+        const navLinks = flattenNav((navigation || []).filter((item) => item.landingPage !== 1));
+      %>
+      <% navLinks.forEach((item) => { %>
+        <a
+          href="<%= item.href %>"
+          class="nav-level-<%= item.depth %> <%= String(item.href).startsWith('/') && currentPath.startsWith(item.href) ? 'active' : '' %>"
+          <%= item.hrefTargetBlank ? 'target="_blank" rel="noopener"' : '' %>
+        ><%= item.name %></a>
+      <% }) %>
+      <a href="/post" class="<%= currentPath.startsWith('/post') ? 'active' : '' %>">Post</a>
+      <a href="/api/v1/health" target="_blank" rel="noopener">API Health</a>
+      <%# Status login website: `login` global boolean dari server.js, nama dari sessionUser %>
+      <% if (typeof login !== 'undefined' && login) { %>
+        <a href="/akun" class="<%= currentPath.startsWith('/akun') ? 'active' : '' %>"><%= typeof sessionUser !== 'undefined' && sessionUser ? sessionUser.name : 'Akun' %></a>
+        <form class="nav-logout" method="post" action="/logout">
+          <button class="nav-logout-btn" type="submit">Keluar</button>
+        </form>
+      <% } else { %>
+        <a href="/login" class="<%= currentPath === '/login' ? 'active' : '' %>">Masuk</a>
+      <% } %>
+    </nav>
+  </div>
+</header>

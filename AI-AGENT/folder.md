@@ -1,0 +1,88 @@
+server/
+├── doc/                     # static documentation (*.md, *.html) - free to read/edit
+├── public/                  # all public assets: css, images, uploads
+├── system/                  # DO NOT EDIT - core application code
+│   ├── controller/          # api/ (JSON) and web/ (EJS pages)
+│   ├── database/            # schema.sql + setup.js (npm run db:setup)
+│   ├── helper/              # response, jwt, password, slug, theme, label, post, widget, etc.
+│   ├── middleware/          # auth, session, navigation, validate, error
+│   ├── model/               # SQL queries (db, user, page, post, label, widget)
+│   ├── router/              # api/ and web/
+│   └── validation/          # express-validator rule sets
+├── install/                 # /install wizard - DELETE THIS FOLDER WHEN DONE
+├── themes/
+│   ├── controller/          # theme controllers (editable) - custom variables per view
+│   │   ├── home.controller.js     # for themes/view/home.ejs
+│   │   ├── pages.controller.js    # for themes/view/pages.ejs
+│   │   └── posts.controller.js    # for themes/view/posts.ejs
+│   └── view/                # website markup ONLY (editable)
+│       ├── home.ejs         # landing page theme (pages.themes = home)
+│       ├── pages.ejs        # default template for /<slug> pages
+│       ├── posts.ejs        # post list + detail
+│       ├── partials/        # head, navbar, footer
+│       ├── error/           # 404.ejs, 500.ejs
+│       └── auth/            # login.ejs, account.ejs
+├── .env                     # local configuration (never commit)
+└── server.js                # Express bootstrap - not meant to be edited by users
+
+EDIT RULES
+- Users only need to touch: themes/controller/**, themes/view/**, public/**, .env
+- Do not edit: system/**, server.js
+- install/ is only used during installation; once finished this folder may be deleted.
+- New page theme: add themes/view/<name>.ejs then fill the
+  pages.themes column with that <name> (letters/digits, -, _).
+  Optional: create themes/controller/<name>.controller.js with the same pattern
+  as the built-in controllers to add custom variables for that theme.
+
+THEME CONTROLLER (themes/controller/<view>.controller.js)
+- The system always prepares the built-in variables (from system/database), then calls
+  the theme controller matching the view name before EJS is rendered:
+  home -> home.controller.js, pages -> pages.controller.js,
+  posts -> posts.controller.js, custom theme -> <name>.controller.js.
+- The controller file exports an async function (locals, context) and returns an
+  object of variables for the view. The result is merged into the built-in locals (it may
+  override built-in values). Without a controller file, the system still works with the built-in locals.
+- locals  : built-in system variables already used by the views:
+            home  -> title, databaseError, navigation, posts
+                     (landing page also: page, theme, breadcrumb, children, pagination)
+            pages -> title, page, theme, databaseError, navigation, posts,
+                     breadcrumb, children, pagination
+            posts -> title, post, posts, page, related, search, category,
+                     pagination, navigation
+- context : { req, res, params, query, db, label, post, widgets, models, helpers }
+            - db.query(sql, params) -> array of rows (uses `?` parameter binding)
+            - label(name, fallback = '') -> label content from the `label` table;
+              when missing it auto-inserts content = fallback (or name when
+              fallback is empty), empty content is filled with the default, DB down -> default
+              (row(name) -> { id, name, content, href }, all() -> { name: content })
+            - post(key, options) -> one post object from the `post` table; the key
+              is the URL slug (`slugify(key)`); when missing it auto-inserts
+              a default post with that slug; a number = id; by-category mode
+              is read-only; default status = 1; post.all(options) -> array of posts
+            - widgets(category, options) -> array of active widgets (`status = 1`)
+              from the `widget` table WHERE category = ? (empty category = all);
+              when a non-empty category has no data, it auto-inserts one default
+              widget and returns the array containing that row;
+              options { status, pagesId }; DB down -> empty array
+            - models.label / page / post / user / widget -> ready-made queries
+            - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets
+- Global variables from res.locals (currentPath, year, appName, formatDate,
+  truncate, plainText, pageHref, postHref, sessionUser, login) remain automatically
+  available in EJS without being returned by the controller. `login` is a boolean:
+  true when the website login session is active, false for guests.
+- EJS views MUST NOT query the database; put queries in the theme controller and
+  return the result as a variable for the view.
+- Example of a manual query in a theme controller:
+  const rows = await context.db.query(
+    'SELECT COUNT(*) AS total FROM `post` WHERE `status` = 1',
+  );
+  return { totalPosts: Number(rows[0] ? rows[0].total : 0) };
+- Example of reading a label from the `label` table (column `name` -> `content`); if
+  `site_name` does not exist yet, it is auto-inserted with content 'MIRREL 9':
+  const siteName = await context.label('site_name', 'MIRREL 9');
+  return { siteName };
+- Example of reading one post and widgets by category (auto-inserts a
+  post with a URL slug / default widget when missing):
+  const post = await context.post('sample_post'); // object; slug `sample-post`
+  const widgets = await context.widgets('categories'); // array of widgets
+  return { post, widgets };

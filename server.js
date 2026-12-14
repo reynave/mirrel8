@@ -6,36 +6,31 @@ const session = require('express-session');
 const helmet = require('helmet');
 const cors = require('cors');
 
-const router = require('./router');
+const router = require('./system/router');
 const installRouter = require('./install');
-const { notFoundHandler, errorHandler } = require('./middleware/error.middleware');
-const { SESSION_COOKIE_NAME } = require('./middleware/session.middleware');
-const db = require('./model/db');
-const { formatDate, truncate } = require('./helper/format');
-const { cleanText } = require('./helper/sanitize');
-const { pageHref, postHref } = require('./helper/navigation');
+const { notFoundHandler, errorHandler } = require('./system/middleware/error.middleware');
+const { SESSION_COOKIE_NAME } = require('./system/middleware/session.middleware');
+const db = require('./system/model/db');
+const { formatDate, truncate } = require('./system/helper/format');
+const { cleanText } = require('./system/helper/sanitize');
+const { pageHref, postHref } = require('./system/helper/navigation');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
 // ---------- View engine (EJS) ----------
 app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, 'view'));
+app.set('views', path.join(__dirname, 'themes', 'view'));
 
 // ---------- Security & parser middleware ----------
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'"],
-      imgSrc: ["'self'", 'data:', 'https:'],
-      fontSrc: ["'self'"],
-      formAction: ["'self'"],
-      upgradeInsecureRequests: null,
-    },
-  },
-}));
+// CSP sengaja dinonaktifkan (`contentSecurityPolicy: false`) agar view bebas memuat aset
+// dari CDN eksternal apa pun (Bootstrap, Editor.js, font, gambar, iframe embed) tanpa
+// perlu memasukkan URL satu per satu ke allowlist. Tidak ada <meta> CSP di view.
+// Header keamanan helmet lainnya (X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
+// HSTS, dsb.) tetap aktif.
+// Catatan bila nanti CSP diaktifkan lagi: Editor.js menyuntikkan <style> saat runtime
+// (vite-plugin-css-injected-by-js) dan tool `embed` memerlukan iframe eksternal.
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
@@ -56,6 +51,9 @@ app.use(session({
 
 
 // ---------- Static files ----------
+// Script editor di /admin/js sering berubah saat pengembangan: jangan cache lama
+// (maxAge 0 + ETag) agar browser selalu revalidasi dan shortcut/fitur baru langsung terpakai.
+app.use('/admin', express.static(path.join(__dirname, 'public', 'admin'), { maxAge: 0 }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
 // ---------- Global variables shared with every EJS view ----------
@@ -68,6 +66,8 @@ app.use((req, res, next) => {
   res.locals.plainText = cleanText;
   res.locals.pageHref = pageHref;
   res.locals.postHref = postHref;
+  // Status login global untuk semua view EJS: true bila session login aktif.
+  res.locals.login = Boolean(req.session && req.session.user);
   next();
 });
 

@@ -5,7 +5,7 @@ const mysql = require('mysql2/promise');
 
 const DEMO = require('./demo-content');
 
-const SCHEMA_PATH = path.join(__dirname, '..', '..', 'database', 'schema.sql');
+const SCHEMA_PATH = path.join(__dirname, '..', '..', 'system', 'database', 'schema.sql');
 const DB_NAME_PATTERN = /^[A-Za-z0-9_]{1,64}$/;
 
 const DEMO_EDITOR = { name: 'Editor MIRREL', email: 'editor@mirrel9.local', password: 'Editor#12345' };

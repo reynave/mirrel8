@@ -1,7 +1,7 @@
 # Wizard Instalasi Database (MIRREL 9)
 
 Folder ini berisi **seluruh** kode wizard instalasi database: router, view EJS, CSS, dan helper.
-Tidak ada controller/view installer di luar folder ini.
+Tidak ada system/controller/view installer di luar folder ini.
 
 ## Cara pakai
 
@@ -13,7 +13,7 @@ Tidak ada controller/view installer di luar folder ini.
 
 | Langkah | Route | Yang dilakukan |
 | --- | --- | --- |
-| 1 | `GET/POST /install/database` | Uji koneksi MySQL, `CREATE DATABASE IF NOT EXISTS`, jalankan `database/schema.sql` |
+| 1 | `GET/POST /install/database` | Uji koneksi MySQL, `CREATE DATABASE IF NOT EXISTS`, jalankan `system/database/schema.sql` |
 | 2 | `GET/POST /install/admin` | Upsert akun admin (bcrypt), opsional akun editor + 3 halaman + 4 post demo |
 | 3 | `GET /install/selesai` | Ringkasan + tulis `.env` dan `install/installed.lock` |
 
@@ -38,4 +38,4 @@ Tidak ada controller/view installer di luar folder ini.
 
 ## Alternatif CLI
 
-`npm run db:setup` (file `database/setup.js`) menjalankan skema + seed data demo tanpa UI.
+`npm run db:setup` (file `system/database/setup.js`) menjalankan skema + seed data demo tanpa UI.

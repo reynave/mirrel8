@@ -26,13 +26,13 @@ An agent working here must keep all three layers consistent, secure, and predict
 | --- | --- | --- | --- |
 | Runtime | Node.js + **CommonJS** | - | `require()` / `module.exports` only, no ESM, no TypeScript |
 | HTTP | `express` | ^5.2.1 | Express 5; this project still wraps handlers with `asyncHandler` |
-| Views | `ejs` | ^7.0.2 | `view/` is the only view root (`app.set('views', ...)`) |
+| Views | `ejs` | ^7.0.2 | `themes/view/` is the only view root (`app.set('views', ...)`) |
 | Database | `mysql2/promise` | ^3.22.5 | Connection pool, `dateStrings: true` |
 | Auth | `jsonwebtoken` | ^9.0.3 | Bearer token, stateless |
 | Passwords | `bcryptjs` | ^3.0.3 | 10 salt rounds |
-| Validation | `express-validator` | ^7.3.2 | Rules live in `validation/*.validation.js`, result handled by `middleware/validate.middleware.js` |
-| Security | `helmet` ^8.2.0, `cors` ^2.8.6, `sanitize-html` ^2.18.2 | - | CSP forbids inline `<script>` / `<style>` |
-| Config | `dotenv` | ^17.4.2 | Loaded by `server.js` and `database/setup.js` |
+| Validation | `express-validator` | ^7.3.2 | Rules live in `system/validation/*.validation.js`, result handled by `system/middleware/validate.middleware.js` |
+| Security | `helmet` ^8.2.0, `cors` ^2.8.6, `sanitize-html` ^2.18.2 | - | `helmet` security headers only; CSP intentionally disabled (`contentSecurityPolicy: false` in `server.js`) so views can load any external CDN (Bootstrap CSS, Quill CSS/JS, fonts, images, embed iframes) with no allowlist; no `<meta>` CSP in views |
+| Config | `dotenv` | ^17.4.2 | Loaded by `server.js` and `system/database/setup.js` |
 | Upload | `multer` | ^2.2.0 | Installed but **not wired anywhere yet** (no upload route/controller) |
 | Dev | `nodemon` | ^3.1.14 | `npm run dev` |
 
@@ -47,37 +47,41 @@ smoke-tested.
 ### 3.1 Layering: router -> controller -> model
 
 ```
-router/**       HTTP wiring only: paths, middleware order, controller handler
-validation/**   express-validator rule sets per resource (list/id/create/update)
-controller/**   request/response logic: read req, call model, render or send JSON
-model/**        SQL only: parameterized queries, returns plain rows/objects
-helper/**       pure utilities: response format, pagination, slug, sanitize, jwt, password, format
-middleware/**   cross-cutting concerns: auth, validation result, 404 + error handler
-view/**         EJS templates + partials
+system/router/**       HTTP wiring only: paths, middleware order, controller handler
+system/validation/**   express-validator rule sets per resource (list/id/create/update)
+system/controller/**   request/response logic: read req, call model, render or send JSON
+system/model/**        SQL only: parameterized queries, returns plain rows/objects
+system/helper/**       pure utilities: response format, pagination, slug, sanitize, jwt, password, format, label, post, widget
+system/middleware/**   cross-cutting concerns: auth, validation result, 404 + error handler
+themes/controller/**   theme controllers per view: custom locals + manual DB queries (user-editable)
+themes/view/**         EJS templates + partials (must stay SQL-free)
 install/**      fully isolated subsystem (own router, views, CSS, helpers)
 ```
 
 * A controller must never contain raw SQL; a model must never call `res.*`.
 * A router must never contain business logic. It only lists the path, the middleware order, and
-  the controller handler; validator chains belong in `validation/*.validation.js`.
+  the controller handler; validator chains belong in `system/validation/*.validation.js`.
 * One router file maps to exactly one controller (`page.router.js` -> `pageController` only);
   never call two controllers from the same router file.
-* An EJS view must never run SQL or query the database.
+* An EJS view must never run SQL or query the database. Custom view variables that need a query
+  belong in `themes/controller/<view>.controller.js` (`context.db.query` / `context.models` /
+  `context.label` / `context.post` / `context.widgets`), which returns plain data merged into the
+  view locals.
 
 ### 3.2 Handlers and errors
 
-* Wrap every async controller/handler with `helper/asyncHandler.js`.
-* Throw `helper/httpError.js` (`new HttpError(status, message, errors?)`) for expected failures:
+* Wrap every async controller/handler with `system/helper/asyncHandler.js`.
+* Throw `system/helper/httpError.js` (`new HttpError(status, message, errors?)`) for expected failures:
   `400` invalid request, `401` missing/invalid token, `403` wrong role, `404` missing resource,
   `409` duplicate, `422` validation.
-* Never send a response from two places. Return once and let `middleware/error.middleware.js`
+* Never send a response from two places. Return once and let `system/middleware/error.middleware.js`
   format failures.
 * Do not leak stack traces or raw DB errors to clients. The error middleware already maps
   `ER_DUP_ENTRY` -> 409, DB connection errors -> 503, invalid JSON body -> 400.
 
 ### 3.3 Responses
 
-Use `helper/response.js` only:
+Use `system/helper/response.js` only:
 
 ```js
 const { success, created, fail } = require('../../helper/response');
@@ -93,14 +97,14 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 
 ### 3.4 Database access
 
-* Always `db.query(sql, params)` from `model/db.js` with `?` placeholders.
+* Always `db.query(sql, params)` from `system/model/db.js` with `?` placeholders.
 * Never interpolate user input into SQL. Dynamic column names must come from a whitelist
-  (see `UPDATE_ALLOWED_FIELDS` in `model/post.model.js`).
+  (see `UPDATE_ALLOWED_FIELDS` in `system/model/post.model.js`).
 * `db.query` uses `pool.query`, not `pool.execute`, so `LIMIT ?` / `OFFSET ?` work. Keep it that way.
 * `db.query` returns rows for SELECT and the raw `ResultSetHeader` for INSERT/UPDATE/DELETE
   (that is why models read `result.insertId` / `result.affectedRows`).
-* New tables/columns: update `database/schema.sql` first (single source of truth), then
-  `database/setup.js` for seed data. Mention the migration step in your summary.
+* New tables/columns: update `system/database/schema.sql` first (single source of truth), then
+  `system/database/setup.js` for seed data. Mention the migration step in your summary.
 
 ### 3.5 Sanitization and escaping
 
@@ -108,8 +112,26 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   `cleanText()`.
 * EJS: `<%= %>` for any user data, `<%- %>` only for `include()` and already-sanitized
   `post.content`.
-* Never add inline `<script>` / `<style>` and never add CDN `<link>` / `<script>`: helmet CSP in
-  `server.js` allows `'self'` only (images may use `data:` / `https:`).
+* No Content Security Policy: `server.js` calls `helmet({ contentSecurityPolicy: false })`, so
+  views are free to load any external CDN (Bootstrap CSS in `partials/head.ejs`, Quill CSS/JS
+  from jsDelivr, fonts, images, embed iframes). Keep `helmet` enabled for its other headers
+  (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS, etc.) and never add a
+  `<meta>` CSP to a view.
+* Third-party assets are written directly as markup with pinned version + SRI `integrity`:
+  Quill 2.0.3 CSS Snow (`quill.snow.css`) is linked in `<head>` of `themes/view/posts.ejs`, while
+  the Quill JS (`quill.js`) and `<script src="/admin/js/posts-editor.js"></script>` live in
+  `public/admin/js/footer.ejs`, which `themes/view/posts.ejs` includes at the end of `<body>` via
+  `<%- include('./../../public/admin/js/footer') %>` (no inline script). The editor only renders
+  in post detail mode (`post` local exists), seeded from the `#quill-editor` holder's textContent
+  (`post.content`) plus `mirrel-data-json`. A library can be vendored under `public/assets/vendor/` when an offline copy is
+  wanted. Prefer explicit `https://` URLs for external assets.
+* Upgrade a library by editing its `<script>`/`<link>` tag (`themes/view/posts.ejs` +
+  `public/admin/js/footer.ejs` for Quill, `partials/head.ejs` for Bootstrap) and recomputing the
+  `sha384` `integrity` hash in the same change — a stale hash makes the browser reject the file.
+* If CSP is ever re-enabled, remember: Quill loads its Snow CSS from jsDelivr and post content may
+  contain external images/links; add the needed directives or vendor the assets locally. Quill
+  output is HTML (`quill.getSemanticHTML()`) and still goes through `cleanHtml` like any other
+  post HTML.
 
 ### 3.6 Secrets and files
 
@@ -129,7 +151,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 * **Code, comments, console logs, and documentation: English.** `server.js` is already fully
   English - keep it that way.
 * **User-facing copy: Indonesian** is the current default for API messages
-  (`'Post tidak ditemukan'`), EJS pages, and the installer UI. Keep new copy consistent with
+  (`'Post tidak ditemukan'` - "Post not found"), EJS pages, and the installer UI. Keep new copy consistent with
   the file you are editing; do not half-translate a single file. A full localization is a
   separate, explicit task.
 * Formatting: 2-space indent, single quotes, semicolons, trailing commas in multi-line literals,
@@ -150,42 +172,53 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | Path | Responsibility | Touch it when... |
 | --- | --- | --- |
 | `server.js` | Bootstrap: dotenv, helmet, cors, body parsers, static, global view locals, routers, 404/error handlers, DB ping, graceful shutdown | changing global middleware, static config, startup/shutdown behavior |
-| `router/index.js` | Mounts `/api/v1` and `/` | adding a whole new route group |
-| `router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts` | adding a new API resource |
-| `router/web/index.js` | `/`, `/:pageSlug`, `/:pageSlug/:postSlug`, `/post`, `/post/:slug`, legacy `/p/:url` + `/artikel` redirects, mounts `loadSessionUser`, `loadNavigation`, and `auth.router.js` (before the catch-all) | adding a public page |
-| `router/web/auth.router.js` | `GET /login`, `POST /login`, `POST /logout`, `GET /akun` (session guard) | login/logout/session-protected page routes |
-| `validation/auth.validation.js` | `loginRules` for the website login form (read via `validationResult` in the web controller, not the 422 middleware) | login form validation |
-| `router/api/page.router.js` | The `/pages` routes only (`GET /`, `GET /:id/posts`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`), one line each, no validator chains inline | adding/changing a page route |
-| `validation/page.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/pages` | changing page request validation |
-| `router/api/post.router.js` | The 5 `/posts` routes only, one line each, no validator chains inline | adding/changing a post route |
-| `validation/post.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/posts` | changing post request validation |
-| `controller/api/*` | JSON handlers (health, auth, page CRUD + page posts, post CRUD) | API behavior changes |
-| `controller/web/*` | SSR handlers (home, post list/detail, page detail, login/logout/account) | page data/locals changes |
-| `model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
-| `model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
-| `model/page.model.js` | `findAll`, `findById`, `findBySlug`, `findByUrl`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, `urlExists`, `slugExists`, `hasChildren` | page (`pages` table) queries |
-| `model/post.model.js` | `findAll`, `findById`, `findBySlug(slug, { pagesId })`, `countByPage`, `create`, `update`, `remove`, `slugExists`; every SELECT joins `pages.slug AS pageSlug` | post (`post` table) queries |
-| `middleware/auth.middleware.js` | `authenticate`, `optionalAuthenticate`, `authorize(...roles)` (JWT, API only) | auth rules |
-| `middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
-| `middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
-| `middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
-| `middleware/error.middleware.js` | 404 handler + centralized error mapping (JSON vs EJS) | error mapping |
-| `helper/response.js` | `success`, `created`, `fail` | response envelope |
-| `helper/pagination.js` | `getPagination(query, opts)`, `buildMeta({ page, limit, total })` | pagination rules |
-| `helper/slug.js` | `slugify`, `uniqueSlug(value, isTaken, { fallback = 'post' })` | slug behavior |
-| `helper/sanitize.js` | `cleanHtml`, `cleanText` (sanitize-html) | allowed tags/attributes |
-| `helper/navigation.js` | `pageHref`, `buildNavigation`, `findBreadcrumb` (reads the `pages` table) | menu/breadcrumb rules |
-| `helper/theme.js` | `resolvePageView(theme, viewsDir)`, `DEFAULT_PAGE_VIEW`, `pageViewExists` (`pages.themes` -> view name) | page template resolution |
-| `helper/request.js` | `wantsJsonData(req)` -> `true` when the web request has `?data=json` | JSON data mode for page routes + JSON 404/500 |
-| `helper/jwt.js` | `signToken`, `verifyToken`, `getExpiresIn` | token payload/expiry |
-| `helper/password.js` | `hashPassword`, `verifyPassword` (bcryptjs, 10 rounds) | password policy |
-| `helper/format.js` | `formatDate`, `truncate` (used by views) | display formatting |
-| `helper/asyncHandler.js` | Promise rejection -> `next(error)` | never change behavior lightly |
-| `helper/httpError.js` | `HttpError(statusCode, message, errors)` | new status classes |
-| `view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer` only); `view/pages.ejs` (global page template), `view/posts.ejs` (global post template: list + detail), `view/auth/` (login, account) | UI changes |
+| `system/router/index.js` | Mounts `/api/v1` and `/` | adding a whole new route group |
+| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/cms` | adding a new API resource |
+| `system/router/web/index.js` | `/`, `/:pageSlug`, `/:pageSlug/:postSlug`, `/post`, `/post/:slug`, legacy `/p/:url` + `/artikel` redirects, mounts `loadSessionUser`, `loadNavigation`, and `auth.router.js` (before the catch-all) | adding a public page |
+| `system/router/web/auth.router.js` | `GET /login`, `POST /login`, `POST /logout`, `GET /akun` (session guard) | login/logout/session-protected page routes |
+| `system/validation/auth.validation.js` | `loginRules` for the website login form (read via `validationResult` in the web controller, not the 422 middleware) | login form validation |
+| `system/router/api/page.router.js` | The `/pages` routes only (`GET /`, `GET /:id/posts`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`), one line each, no validator chains inline | adding/changing a page route |
+| `system/validation/page.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/pages` | changing page request validation |
+| `system/router/api/post.router.js` | The 5 `/posts` routes only, one line each, no validator chains inline | adding/changing a post route |
+| `system/validation/post.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/posts` | changing post request validation |
+| `system/router/api/cms.router.js` | The `/cms` routes only (`GET /`, `GET /:table/:id`, `PUT /:table/:id`); all protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a CMS editor route |
+| `system/validation/cms.validation.js` | `recordParamRules` (`:table` alias whitelist + numeric `:id`), `updateRules` (`content` required string, empty allowed) | changing CMS editor validation |
+| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts, post CRUD, CMS content editor) | API behavior changes |
+| `system/controller/web/*` | Built-in SSR handlers only: `page.controller.js` (landing `/`, page detail, legacy redirect) and `post.controller.js` (post list/detail); auth handlers (`auth.controller.js`) for login/logout/account. Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
+| `system/model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
+| `system/model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
+| `system/model/page.model.js` | `findAll`, `findById`, `findBySlug`, `findByUrl`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, `urlExists`, `slugExists`, `hasChildren` | page (`pages` table) queries |
+| `system/model/post.model.js` | `findAll`, `findById`, `findBySlug(slug, { pagesId })`, `countByPage`, `create`, `update`, `remove`, `slugExists`; every SELECT joins `pages.slug AS pageSlug` | post (`post` table) queries |
+| `system/model/label.model.js` | `findAll`, `findById`, `findByName`, `createIfMissing`, `fillEmptyContent` (`label` table: `id`, `name`, `content`, `href`) | label queries |
+| `system/model/widget.model.js` | `findAll`, `findByCategory(category, { status, pagesId })`, `findById`, `create`, `update`, `remove`; every SELECT joins `pages.slug AS pageSlug` | widget (`widget` table) queries |
+| `system/model/cms.model.js` | Table registry/aliases (`post/posts`, `widget/widgets`, `label/labels`), `findById`, `updateContent` (only `content`, plus `updateBy`/`updateDate` for post/widget) | CMS editor content queries |
+| `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from `/login`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
+| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
+| `system/middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
+| `system/middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
+| `system/middleware/error.middleware.js` | 404 handler + centralized error mapping (JSON vs EJS) | error mapping |
+| `system/helper/response.js` | `success`, `created`, `fail` | response envelope |
+| `system/helper/pagination.js` | `getPagination(query, opts)`, `buildMeta({ page, limit, total })` | pagination rules |
+| `system/helper/slug.js` | `slugify`, `uniqueSlug(value, isTaken, { fallback = 'post' })` | slug behavior |
+| `system/helper/sanitize.js` | `cleanHtml`, `cleanText` (sanitize-html) | allowed tags/attributes |
+| `system/helper/navigation.js` | `pageHref`, `buildNavigation`, `findBreadcrumb` (reads the `pages` table) | menu/breadcrumb rules |
+| `system/helper/label.js` | `get(name, fallback = '')` -> `content`; missing row is auto-inserted with `content` = `fallback` (or `name` when fallback empty), blank content is filled with that default, DB error returns default without insert. `row(name)` -> full row or null, `all()` -> `{ name: content }` or `{}` on DB error. Exposed as callable `context.label` (alias `context.helpers.label`), with `.get`, `.row`, `.all` | label lookup + auto-seed rules |
+| `system/helper/post.js` | `post(key, options)` -> one post object or `null`; default key is a URL slug (exact slug, then `slugify(key)`); if missing, auto-inserts a default post with that slug (`title` = key, `h1` = title, `status` = 1, `pagesId` = 0). Numeric / `by: 'id'` -> `post.id` (read only), `by: 'category'` -> first matching category (read only), default `status = 1`, optional `pagesId`; DB error -> `null`. `post.all(options)` -> array of posts (`postModel.findAll`, default `status = 1`, DB error -> `[]`). Exposed as callable `context.post` (alias `context.helpers.post`) | theme controller post lookup/auto-insert |
+| `system/helper/widget.js` | `widgets(category = '', options = {})` -> array of active (`status = 1`) widget rows for that `category` (`WHERE category = ?`), ordered `sorting ASC, id ASC`; a non-empty category with no rows auto-inserts one default widget (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) and returns it in the array; empty category = all active widgets; options `{ status, pagesId }` (`pagesId` also includes global widgets with `pagesId IS NULL`); DB error -> `[]`. Exposed as callable `context.widgets` (alias `context.helpers.widgets`, `.all`) | theme controller widget lookup/auto-insert |
+| `system/helper/theme.js` | `resolvePageView(theme, viewsDir)`, `DEFAULT_PAGE_VIEW`, `pageViewExists` (`pages.themes` -> view name); `applyThemeController(view, locals, context)` + `buildThemeContext(req, res)` for `themes/controller/<view>.controller.js` | page template resolution + theme controller loading |
+| `system/helper/request.js` | `wantsJsonData(req)` -> `true` when the web request has `?data=json` | JSON data mode for page routes + JSON 404/500 |
+| `system/helper/jwt.js` | `signToken`, `verifyToken`, `getExpiresIn` | token payload/expiry |
+| `system/helper/password.js` | `hashPassword`, `verifyPassword` (bcryptjs, 10 rounds) | password policy |
+| `system/helper/format.js` | `formatDate`, `truncate` (used by views) | display formatting |
+| `system/helper/asyncHandler.js` | Promise rejection -> `next(error)` | never change behavior lightly |
+| `system/helper/httpError.js` | `HttpError(statusCode, message, errors)` | new status classes |
+| `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
+| `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer` only); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail), `themes/view/auth/` (login, account) | UI changes |
 | `public/assets/style.css` | Styling for the public site | UI changes |
-| `database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label` (no `articles`) | schema changes |
-| `database/setup.js` | `npm run db:setup` / `db:reset`: schema + demo users/pages/posts | seed changes |
+| `public/admin/js/footer.ejs` | EJS include holding the pinned Quill 2.0.3 JS CDN tag + SRI and `<script src="/admin/js/posts-editor.js"></script>`; included at the end of `themes/view/posts.ejs` (`<%- include('./../../public/admin/js/footer') %>`) | upgrading Quill / editor assets |
+| `public/admin/js/posts-editor.js` | Browser init for Quill (holder `#quill-editor`, initial HTML from holder textContent, `mirrel-data-json` metadata, toolbar config, Save/Load/Reset buttons (`#quill-save`, `#quill-load`, `#quill-reset`) via `/api/v1/cms/:table/:id`, Ctrl+S/Cmd+S save shortcut, no inline script); loaded by `public/admin/js/footer.ejs` after the Quill CDN tag | editor behaviour on the posts page |
+| `system/database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label`, `widget` (no `articles`) | schema changes |
+| `system/database/setup.js` | `npm run db:setup` / `db:reset`: schema + demo users/pages/posts (`widget` stays empty) | seed changes |
 | `install/**` | Self-contained installation wizard (see section 11) | installer work only |
 | `.env` / `.env.example` | Runtime configuration | new env vars (document both) |
 | `admin.spa/` | Empty placeholder file (`public/admin.spa/index.html`, 0 bytes); served by the static middleware, contains no app | ignore unless asked |
@@ -195,7 +228,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 ```
 HTTP request
   -> server.js middleware (helmet, cors, json/urlencoded, static, res.locals)
-  -> router/api or router/web
+  -> system/router/api or system/router/web
        -> express-validator rules (API only)
        -> validate middleware              (422 on failure)
        -> authenticate / optionalAuthenticate / authorize(...roles)   (401 / 403)
@@ -204,15 +237,17 @@ HTTP request
        -> controller (wrapped in asyncHandler)
             -> helper (sanitize, slug, pagination, response)
             -> model -> db.query(sql, params) -> MySQL
+       -> applyThemeController(view, locals, buildThemeContext(req, res))  (web render only)
        -> res.json(...) via response helper  OR  res.render(view, locals)
   -> (no match) notFoundHandler  -> JSON for /api*, EJS error/404 otherwise
   -> (any thrown error) errorHandler -> mapped status + JSON or error/500
 ```
 
 `res.locals` injected globally in `server.js` for every EJS render:
-`currentPath`, `year`, `appName`, `formatDate`, `truncate`, `plainText`, `pageHref`, `postHref`.
-The web router adds `sessionUser` (`middleware/session.middleware.js`) and `navigation`
-(`middleware/navigation.middleware.js`).
+`currentPath`, `year`, `appName`, `formatDate`, `truncate`, `plainText`, `pageHref`, `postHref`,
+and `login` (Boolean: `true` when `req.session.user` exists, `false` for guests).
+The web router adds `sessionUser` (`system/middleware/session.middleware.js`) and `navigation`
+(`system/middleware/navigation.middleware.js`).
 Views rely on these - never render a view outside the app without providing them.
 
 ---
@@ -226,7 +261,7 @@ Run every command from `server/`:
 | `npm install` | Install dependencies |
 | `npm run dev` | Start with nodemon (auto-restart on file change) |
 | `npm start` | Start with plain `node server.js` (no auto-restart) |
-| `npm run db:setup` | Create database + tables + demo seed (`node database/setup.js`) |
+| `npm run db:setup` | Create database + tables + demo seed (`node system/database/setup.js`) |
 | `npm run db:reset` | Same script as `db:setup`; it is **not** destructive - existing rows are kept |
 | `npm test` | Placeholder, exits 1 - do not use as a quality gate |
 
@@ -238,15 +273,15 @@ either implement the scripts or leave the scripts untouched and say so.
 | --- | --- | --- |
 | `PORT` | `3000` | `server.js` |
 | `NODE_ENV` | `development` | error stack exposure, `/install` availability |
-| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | `model/db.js`, `database/setup.js`, installer |
+| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | `system/model/db.js`, `system/database/setup.js`, installer |
 | `DB_USER` / `DB_PASSWORD` | `root` / empty | same as above |
 | `DB_NAME` | `cms_mirrel9` | same as above |
-| `DB_POOL_LIMIT` | `10` | `model/db.js` |
-| `JWT_SECRET` | fallback string in `helper/jwt.js` | token signing - **must** be set outside dev |
+| `DB_POOL_LIMIT` | `10` | `system/model/db.js` |
+| `JWT_SECRET` | fallback string in `system/helper/jwt.js` | token signing - **must** be set outside dev |
 | `JWT_EXPIRES_IN` | `7d` | token lifetime |
 | `SESSION_SECRET` | fallback string in `server.js` | `express-session` signing - **must** be set outside dev |
-| `SESSION_COOKIE_NAME` | `mirrel9.sid` | session cookie name (`middleware/session.middleware.js`) |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@mirrel9.local` / `Admin#12345` | `database/setup.js` seed only |
+| `SESSION_COOKIE_NAME` | `mirrel9.sid` | session cookie name (`system/middleware/session.middleware.js`) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@mirrel9.local` / `Admin#12345` | `system/database/setup.js` seed only |
 
 Demo credentials from `npm run db:setup`: `admin@mirrel9.local / Admin#12345` and
 `editor@mirrel9.local / Editor#12345`. If the database was created through `/install`, the admin
@@ -281,19 +316,18 @@ Plain group/owner table mirrored from `mirrel9_db.sql`; nothing queries it yet.
 
 ### `label`
 
-Tag/category table mirrored from `mirrel9_db.sql`; nothing queries it yet.
+UI text/key-value label table mirrored from `mirrel9_db.sql`; read through `system/model/label.model.js` + `system/helper/label.js` (exposed to theme controllers as `context.label(name, fallback)`). Calling `context.label(name, fallback)` auto-inserts a missing row with `content` = fallback (or `name` if fallback is empty); rows with blank `content` are filled with that default, existing content is never overwritten.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `id` | INT(11) AI | PK |
-| `name` | VARCHAR(250) | required |
-| `slug` | VARCHAR(250) | unique |
-| `status` | INT(1) | `1` = active |
-| `inputDate`, `updateDate` | DATETIME | timestamps |
+| `id` | INT(8) AI | PK |
+| `name` | VARCHAR(50) | label key, e.g. `site_name` |
+| `content` | TEXT | label value returned by `context.label(...)` |
+| `href` | VARCHAR(250) | optional link, available via `context.label.row(...)` |
 
 Notes:
 * `dateStrings: true` in the pool means models return date strings like `2026-01-31 08:15:00`;
-  `helper/format.js formatDate` converts them for views.
+  `system/helper/format.js formatDate` converts them for views.
 * The retired `articles` table is **gone** from schema and code. Everything that used to be an
   article is now a `post` attached to a `page`, and `/artikel*` URLs 301-redirect to `/post*`.
 * Seeding is idempotent by presence: `seedUsers` skips when `users` has rows, `seedPages` skips when
@@ -309,7 +343,7 @@ Notes:
 ### `pages`
 
 WordPress-style page/menu tree. The live database was imported from `mirrel9_db.sql` (project
-root); `database/schema.sql` now creates the same table for fresh installs. Column names use
+root); `system/database/schema.sql` now creates the same table for fresh installs. Column names use
 camelCase, so every identifier is wrapped in backticks in SQL.
 
 | Column | Type | Notes |
@@ -323,7 +357,7 @@ camelCase, so every identifier is wrapped in backticks in SQL.
 | `name` | VARCHAR(250) | required display name |
 | `slug` | VARCHAR(250) | **UNIQUE** public URL (`/<slug>`), generated from `name` or body `slug`, `-2`, `-3`, ... on collision |
 | `url` | VARCHAR(250) | legacy URL segments (`produk/unggulan`), generated from `name`; still served by `/p/<url>`, which 301-redirects to `/<slug>` |
-| `themes` | VARCHAR(250) | template/theme name for the page; resolves `view/<themes>.ejs` (`home` -> `view/home.ejs`), empty/`default`/unknown -> `view/pages.ejs` |
+| `themes` | VARCHAR(250) | template/theme name for the page; resolves `themes/view/<themes>.ejs` (`home` -> `themes/view/home.ejs`), empty/`default`/unknown -> `themes/view/pages.ejs` |
 | `metadataDescription`, `metadataKeywords`, `metadataImage` | VARCHAR(250) | SEO meta; `metadataImage` has **no DB default**, the model always writes a value |
 | `sorting` | INT(3) | menu order, default `999` |
 | `href` | VARCHAR(250) | external/custom link |
@@ -341,10 +375,10 @@ Notes:
   legacy lookup behind `/p/<url>`; `findLandingPage()` returns the active/visible
   `landingPage = 1` row that `/` renders; `findNavigation()` returns the active/visible rows for
   the menu tree. `pages.slug` collation is `utf8mb4_general_ci`, so lookups are case insensitive.
-* `COLUMNS` in `page.model.js` must mirror `database/schema.sql` completely (`presence`, `ilock`,
+* `COLUMNS` in `page.model.js` must mirror `system/database/schema.sql` completely (`presence`, `ilock`,
   dates, and user columns included). Every SELECT is built from it: dropping `presence` makes
   `assertPublicPage` reject every page (404 on `/<slug>`), and dropping `ilock` silently disables
-  the 423 lock guards. `database/setup.js` (`syncPagesSchema`) adds `presence`/`ilock` to databases
+  the 423 lock guards. `system/database/setup.js` (`syncPagesSchema`) adds `presence`/`ilock` to databases
   created from an older schema, so `npm run db:setup` repairs that drift.
 * Tree guards live in the controller (`assertParentValid`): the parent must exist, a page cannot
   be its own parent, and a cycle is rejected (422). Deleting a page that still has children **or**
@@ -352,7 +386,7 @@ Notes:
 
 ### `post`
 
-WordPress-style content/entry table (`mirrel9_db.sql`, mirrored in `database/schema.sql`). Same
+WordPress-style content/entry table (`mirrel9_db.sql`, mirrored in `system/database/schema.sql`). Same
 camelCase convention, so every identifier is backticked in SQL.
 
 | Column | Type | Notes |
@@ -382,11 +416,49 @@ Notes:
 * `post.model.findBySlug(slug, filters)` powers `/post/:slug`; `post.model.countByPage(pagesId)`
   backs the page DELETE guard (409).
 
+### `widget`
+
+Widget content table mirrored from `mirrel9_db.sql`. Initial data is intentionally empty (no
+seed); read through `system/model/widget.model.js` + `system/helper/widget.js`, exposed to theme
+controllers as `context.widgets(category, options)` -> array of active rows for that `category`.
+A non-empty category with no rows auto-inserts one default widget (`title` = category, `h1` =
+title, `status` = 1, `sorting` = 999) and returns it in the array.
+`context.post(key, options)` returns one post row using `system/helper/post.js`; a missing slug is
+auto-inserted with the URL-formatted slug (`sampel_post` -> `sampel-post`, `title`/`h1` = key,
+`status` = 1, `pagesId` = 0).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INT(11) AI | PK |
+| `pagesId` | INT(11) NULL | optional page owner (`pages.id`), `NULL` = global widget |
+| `category` | VARCHAR(250) | free-text group, default `''` (e.g. `widgets`, `sidebar`, `footer`) |
+| `title` | VARCHAR(250) | required |
+| `h1`-`h5` | MEDIUMTEXT | heading slots, **NOT NULL without default** -> model writes `''` |
+| `img` | MEDIUMTEXT | image/teaser slot, **NOT NULL without default** -> model writes `''` |
+| `href` | VARCHAR(250) | link target, **NOT NULL without default** -> model writes `''` |
+| `content` | MEDIUMTEXT | body, **NOT NULL without default** -> model writes `''` |
+| `publishedDate` | DATETIME | defaults to now |
+| `sorting` | SMALLINT(6) | order, default `999` |
+| `status` | TINYINT(4) | `1` = active, `0` = inactive (`context.widgets` defaults to `1`) |
+| `inputDate`, `updateDate` | DATETIME | `inputDate` defaults to now; the model sets `updateDate` explicitly |
+| `inputBy`, `updateBy` | INT(11) | user id |
+
+Notes:
+* `context.widgets('widgets')` filters `category = 'widgets'` and `status = 1`, ordered
+  `sorting ASC, id ASC`; empty category returns all active widgets. When a non-empty category has
+  no rows, the helper calls `widgetModel.createIfMissing()` to insert one default row and returns
+  the refreshed array. `options.pagesId` includes both page-specific rows and global rows
+  (`pagesId IS NULL`); auto-inserted rows use `options.pagesId` (or `NULL`). DB errors return `[]`.
+* `widget.model.findAll()` returns `{ rows, total }` for paginated listings; `findByCategory()` is
+  the all-rows lookup used by the helper. Every SELECT joins `pages.slug AS pageSlug`.
+* `widget` has no unique key besides `id`, so there is no `slugExists()` helper.
+
 ---
 
 ## 9. REST API contract (`/api/v1`)
 
-Auth header for protected routes: `Authorization: Bearer <token>`.
+Auth header for protected routes: `Authorization: Bearer <token>`. `/cms/*` also accepts the website
+session cookie from `POST /login` via `authenticateSessionOrToken` (Bearer is checked first when present).
 
 | Method | Path | Access | Behavior / validation |
 | --- | --- | --- | --- |
@@ -406,6 +478,9 @@ Auth header for protected routes: `Authorization: Bearer <token>`.
 | POST | `/posts` | `admin`, `editor` | `title` required (<= 250); optional `slug`, `category`, `pagesId`, `usersGroupId`, `h1`-`h5`, `img`, `content`, `publishedDate`, `sorting` 0-32767, `status` |
 | PUT | `/posts/:id` | `admin`, `editor` | Partial update; empty body -> 400; missing `pagesId` -> 422; slug re-uniquified excluding itself |
 | DELETE | `/posts/:id` | `admin`, `editor` | 404 when missing |
+| GET | `/cms` | `admin`, `editor` (Bearer or session) | Supported CMS content tables and aliases (`post/posts`, `widget/widgets`, `label/labels`) |
+| GET | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | One record from a whitelisted CMS content table; unsupported table -> 422, missing id -> 404 |
+| PUT | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | Body `{ content }` required string (empty string allowed); only `content` is updated and sanitized with `cleanHtml()`; `post`/`widget` also update `updateBy`/`updateDate` |
 
 Semantics worth remembering:
 
@@ -452,13 +527,26 @@ Post endpoints (`/posts`, table `post`):
   (`dateStrings: true` keeps responses stable); it defaults to "now" on create.
 * `inputBy`/`updateBy` come from the token; `updateDate` is refreshed on every successful PUT.
 
-Success envelope:
+CMS editor endpoints (`/cms`, generic content update):
+
+* Whitelisted tables only: `post` (alias `posts`), `widget` (`widgets`), `label` (`labels`); unknown
+  table -> 422. `GET /cms/:table/:id` returns the row (`SELECT *`), missing -> 404.
+* `PUT /cms/:table/:id` requires body `{ "content": "..." }` (string; empty string allowed) and updates
+  only the `content` column after `cleanHtml()`. `post`/`widget` rows also set `updateBy = req.user.id`
+  and `updateDate = NOW()`; `label` has no audit columns.
+* Auth uses `authenticateSessionOrToken`: if an `Authorization: Bearer` header exists it follows the
+  normal JWT path; otherwise it reads `req.session.user` (from `POST /login`), re-loads the user from
+  the database, then `authorize('admin','editor')` enforces the role. This powers the Quill editor
+  buttons in `themes/view/posts.ejs` (`#quill-editor[mirrel-data-json]` -> `/api/v1/cms/posts/:id`).
+
+Success envelope (message examples are the Indonesian strings the API really returns):
 
 ```json
 { "success": true, "message": "Daftar post", "data": [], "meta": { "page": 1, "limit": 10, "total": 0, "totalPages": 0, "hasPrevPage": false, "hasNextPage": false } }
 ```
 
-Error envelope:
+Error envelope (`"Data yang dikirim tidak valid"` = "The submitted data is invalid",
+`"Judul wajib diisi"` = "Title is required"):
 
 ```json
 { "success": false, "message": "Data yang dikirim tidak valid", "errors": [{ "field": "title", "location": "body", "message": "Judul wajib diisi" }] }
@@ -466,7 +554,7 @@ Error envelope:
 
 Status codes actually produced: `200`, `201` (create/register), `400`, `401`, `403`, `404`, `409`,
 `422`, `423` (locked page), `500`, `503` (database unreachable). JSON 404s are returned when
-`req.path` starts with `/api`; other unknown paths render `view/error/404.ejs`.
+`req.path` starts with `/api`; other unknown paths render `themes/view/error/404.ejs`.
 
 Smoke-test examples (Windows PowerShell / curl):
 
@@ -486,63 +574,88 @@ curl -X POST http://localhost:3000/api/v1/posts \
   -d "{\"title\":\"Rilis Versi 9\",\"category\":\"berita\",\"pagesId\":1,\"content\":\"<p>Isi post</p>\"}"
 ```
 
+The Indonesian values in those payloads (`Tentang Kami` = "About Us", `Profil perusahaan` = "Company
+profile", `berita` = "news", `Rilis Versi 9` = "Version 9 Release", `Isi post` = "Post body") mirror
+the demo rows created by `npm run db:setup`, so the commands work against the seeded database.
+The seeded pages `berita` and `tentang-kami` are the ones used by the PowerShell smoke test in
+section 11.
+
 ---
 
 ## 10. Website (EJS) contract
 
 | Method | URL | View | Controller | Locals |
 | --- | --- | --- | --- | --- |
-| GET | `/` | `view/<pages.themes>.ejs` (default `view/pages.ejs`; fallback `view/home.ejs`; `?data=json` -> JSON) | `controller/web/home.controller.js` (`home`) -> `pageController.renderPage` | `title`, `page` (`landingPage = 1`), `theme`, `databaseError` (`null`), `navigation` (menu tree), `posts` (posts of that page), `breadcrumb`, `children`, `pagination`; fallback: `title`, `databaseError`, `navigation`, `posts` (3 latest) |
-| GET | `/:pageSlug` | `view/<pages.themes>.ejs` (default `view/pages.ejs`; `?data=json` -> JSON) | `controller/web/page.controller.js` (`detail`) | `title`, `page` (`pages.slug`), `theme`, `databaseError` (`null`), `navigation` (menu tree), `posts` (posts of that page), `breadcrumb`, `children`, `pagination` |
-| GET | `/:pageSlug/:postSlug` | `view/posts.ejs` | `controller/web/post.controller.js` (`detailByPage`) | one shape via `postViewLocals` (note below): `title`, `navigation`, `post` (published, `pagesId` must match the page), `page`, `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
-| GET | `/post` | `view/posts.ejs` | `controller/web/post.controller.js` (`list`) | same shape: `title`, `navigation`, `posts`, `search`, `category`, `pagination` (meta), `post` (`null`), `page` (`null`), `related` (`[]`) |
-| GET | `/post/:slug` | `view/posts.ejs` | same (`detail`) | same shape: `title`, `navigation`, `post` (published only), `page` (parent page or `null`), `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
-| GET | `/p/<url>` | - | `controller/web/page.controller.js` (`legacy`) | 301 to `pageHref(page)` (`/<slug>`); 404 when nothing matches |
-| GET | `/artikel`, `/artikel/:slug` | - | inline `res.redirect(301)` in `router/web/index.js` | legacy article URLs -> `/post`, `/post/:slug` |
-| GET | `/login` | `view/auth/login.ejs` | `controller/web/auth.controller.js` (`form`) | `title`, `errors`, `values`, `nextTarget`, `alert`, `navigation`, `sessionUser` |
+| GET | `/` | `themes/view/<pages.themes>.ejs` (default `themes/view/pages.ejs`; fallback `themes/view/home.ejs`; `?data=json` -> JSON) | `system/controller/web/page.controller.js` (`landing`) -> `renderPage` | `title`, `page` (`landingPage = 1`), `theme`, `databaseError` (`null`), `navigation` (menu tree), `posts` (posts of that page), `breadcrumb`, `children`, `pagination`; fallback: `title`, `databaseError`, `navigation`, `posts` (3 latest) |
+| GET | `/:pageSlug` | `themes/view/<pages.themes>.ejs` (default `themes/view/pages.ejs`; `?data=json` -> JSON) | `system/controller/web/page.controller.js` (`detail`) | `title`, `page` (`pages.slug`), `theme`, `databaseError` (`null`), `navigation` (menu tree), `posts` (posts of that page), `breadcrumb`, `children`, `pagination` |
+| GET | `/:pageSlug/:postSlug` | `themes/view/posts.ejs` (`?data=json` -> JSON) | `system/controller/web/post.controller.js` (`detailByPage`) | one shape via `postViewLocals` (note below): `title`, `navigation`, `post` (published, `pagesId` must match the page), `page`, `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
+| GET | `/post` | `themes/view/posts.ejs` (`?data=json` -> JSON) | `system/controller/web/post.controller.js` (`list`) | same shape: `title`, `navigation`, `posts`, `search`, `category`, `pagination` (meta), `post` (`null`), `page` (`null`), `related` (`[]`) |
+| GET | `/post/:slug` | `themes/view/posts.ejs` (`?data=json` -> JSON) | same (`detail`) | same shape: `title`, `navigation`, `post` (published only), `page` (parent page or `null`), `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
+| GET | `/p/<url>` | - | `system/controller/web/page.controller.js` (`legacy`) | 301 to `pageHref(page)` (`/<slug>`); 404 when nothing matches |
+| GET | `/artikel`, `/artikel/:slug` | - | inline `res.redirect(301)` in `system/router/web/index.js` | legacy article URLs -> `/post`, `/post/:slug` |
+| GET | `/login` | `themes/view/auth/login.ejs` | `system/controller/web/auth.controller.js` (`form`) | `title`, `errors`, `values`, `nextTarget`, `alert`, `navigation`, `sessionUser` |
 | POST | `/login` | same view on failure (`401`/`422`/`503`) | same (`login`) | validates `email`/`password`, writes `req.session.user` and redirects to `nextTarget` or `/akun` |
 | POST | `/logout` | - | same (`logout`) | `req.session.destroy()` + `clearCookie`, redirect `/login?logout=1` |
-| GET | `/akun` | `view/auth/account.ejs` | same (`account`) with `requireSessionUser` | `title`, `sessionUser`, `sessionId` (8 chars), `navigation`; guests get `302 /login?next=%2Fakun` |
-| any | 404 | `view/error/404.ejs` | `notFoundHandler` | `title`, `url` |
-| any | 500 | `view/error/500.ejs` | `errorHandler` | `title`, `url`, `statusCode`, `message`, `stack` (dev only) |
+| GET | `/akun` | `themes/view/auth/account.ejs` | same (`account`) with `requireSessionUser` | `title`, `sessionUser`, `sessionId` (8 chars), `navigation`; guests get `302 /login?next=%2Fakun` |
+| any | 404 | `themes/view/error/404.ejs` | `notFoundHandler` | `title`, `url` |
+| any | 500 | `themes/view/error/500.ejs` | `errorHandler` | `title`, `url`, `statusCode`, `message`, `stack` (dev only) |
 
 View rules:
 
-* **One locals shape for `view/posts.ejs`**: the three routes (`/post`, `/post/:slug`,
-  `/:pageSlug/:postSlug`) all render through `postViewLocals(res, data)` in
-  `controller/web/post.controller.js`, which always sends `title`, `navigation`, `post`
+* **One locals shape for `themes/view/posts.ejs`**: the three routes (`/post`, `/post/:slug`,
+  `/:pageSlug/:postSlug`) all render through `postViewLocals(req, res, data)` in
+  `system/controller/web/post.controller.js` (and each handler returns that same locals object
+  as JSON when `?data=json`), which always sends `title`, `navigation`, `post`
   (`null` in list mode), `posts` (`[]` in detail mode), `page` (parent page or `null`),
-  `related` (`[]` in list mode), `search`, `category` and `pagination` (`null` in detail mode).
+  `related` (`[]` in list mode), `search`, `category` and `pagination` (`null` in detail mode),
+  then applies `themes/controller/posts.controller.js` via `applyThemeController`.
   The template reads those keys directly (`post`, `posts`, `page`, `related`, `search`,
   `category`, `pagination`) — do not re-add `typeof` guards or alias copies such as
   `postDetail`/`postList`; extend `postViewLocals` instead.
 * Global locals come from `server.js`: `currentPath`, `year`, `appName`, `formatDate`,
-  `truncate`, `plainText`, `pageHref`, `postHref`. `navbar.ejs` reads `currentPath`;
+  `truncate`, `plainText`, `pageHref`, `postHref`, and `login` (Boolean, true when
+  `req.session.user` exists). `navbar.ejs` reads `currentPath`;
   `footer.ejs` reads `year`; the post card markup is written **inline** in `pages.ejs`,
   `posts.ejs` and `home.ejs` (no `post-card` partial) and needs `formatDate`, `truncate`,
   `plainText`, and `postHref` (canonical `/<pageSlug>/<postSlug>` link).
-* `middleware/navigation.middleware.js` runs before every web route, loads the `pages` menu once
-  per request and exposes `res.locals.navigation` (`helper/navigation.js buildNavigation`) plus the
+* `system/middleware/navigation.middleware.js` runs before every web route, loads the `pages` menu once
+  per request and exposes `res.locals.navigation` (`system/helper/navigation.js buildNavigation`) plus the
   flat rows in `res.locals.navigationRows`. `getNavigationRows(res)` hands those rows to a
   controller, so a page request never queries `pages` twice; a DB failure logs a warning and
   renders an empty menu instead of breaking the page.
 * Include paths are **relative to the file doing the include**:
-  * `view/home.ejs`, `view/pages.ejs`, `view/posts.ejs` -> `include('partials/head')`
-  * `view/auth/*.ejs` -> `include('../partials/head')`
-  * `view/error/*.ejs` -> `include('../partials/head')`
-* Page views are resolved from `pages.themes` by `helper/theme.js`
-  (`resolvePageView(theme, viewsDir)`): `home` -> `view/home.ejs`, any other safe name ->
-  `view/<name>.ejs`, empty/`default` or a name without a file -> `view/pages.ejs` (default page
+  * `themes/view/home.ejs`, `themes/view/pages.ejs`, `themes/view/posts.ejs` -> `include('partials/head')`
+  * `themes/view/auth/*.ejs` -> `include('../partials/head')`
+  * `themes/view/error/*.ejs` -> `include('../partials/head')`
+* Page views are resolved from `pages.themes` by `system/helper/theme.js`
+  (`resolvePageView(theme, viewsDir)`): `home` -> `themes/view/home.ejs`, any other safe name ->
+  `themes/view/<name>.ejs`, empty/`default` or a name without a file -> `themes/view/pages.ejs` (default page
   template). Names are trimmed/lowercased and limited to `[a-z0-9_-]`, so a theme can never point
-  outside `view/`; unknown themes log a one-time warning and fall back to `pages`.
+  outside `themes/view/`; unknown themes log a one-time warning and fall back to `pages`.
+* **Theme controllers** live in `themes/controller/<view>.controller.js` (user-editable) and are
+  applied by `applyThemeController(view, locals, buildThemeContext(req, res))` from
+  `system/helper/theme.js` before rendering `home.ejs`, `pages.ejs` (including the home fallback)
+  and `posts.ejs`, and before `?data=json` responds on page routes. A controller exports
+  `async (locals, context) => object`; the returned object is merged over the system locals
+  (`{ ...locals, ...extra }`), so it can add or override keys. `context` exposes `req`, `res`,
+  `params`, `query`, `db` (`mysql2` pool: `db.query(sql, params)`), `label` (`label(name,
+  fallback = '')` -> `content`, auto-inserts missing rows with fallback or `name`; `label.row(name)`,
+  `label.all()`), `models` (`label`, `page`, `post`, `user`) and `helpers` (`format`, `sanitize`,
+  `slug`, `pagination`, `navigation`, `label`). A missing
+  controller file is fine (locals unchanged); in non-production the module is re-required per
+  request so edits apply without a restart. A non-function export logs one warning and is
+  ignored; runtime/syntax errors propagate to `errorHandler` (500). Never put SQL in the EJS
+  view - add a theme controller and return the result instead.
 * `pageController.renderPage` builds **one** locals object with every DB value and both the EJS
   template and the JSON response read from it: `title`, `page`, `theme`, `databaseError`,
   `navigation`, `posts`, `breadcrumb`, `children`, `pagination`. Do not fetch page/nav data again
-  inside a view or controller: reuse that object (`res.locals.navigationRows` is the only cache).
-* `?data=json` (checked by `helper/request.js wantsJsonData`) switches `/` and `/:pageSlug` to
-  data mode: `pageController.renderPage` returns `res.json(locals)` - the same object the view
-  receives (`title`, `page`, `theme`, `databaseError`, `navigation`, `posts`, `breadcrumb`,
-  `children`, `pagination`) - instead of rendering EJS. Page pagination still applies
+  inside a view or system controller: reuse that object (`res.locals.navigationRows` is the only
+  cache). Variables added by a theme controller are the intentional exception.
+* `?data=json` (checked by `system/helper/request.js wantsJsonData`) switches `/` and `/:pageSlug` to
+  data mode: `pageController.renderPage` returns `res.json(viewLocals)` - the same object the view
+  receives after the theme controller merge (system keys `title`, `page`, `theme`, `databaseError`,
+  `navigation`, `posts`, `breadcrumb`, `children`, `pagination` plus theme controller extras) -
+  instead of rendering EJS. Page pagination still applies
   (`?data=json&page=2`), and `error.middleware.js` answers 404/500 with JSON for those requests.
 * Shared partials are deliberately **only three**: `partials/head.ejs` (meta + `/assets/style.css`),
   `partials/navbar.ejs` (brand, `navigation` menu, Post/API/login links) and
@@ -557,19 +670,26 @@ View rules:
   `{ pagesId }` so a post of another page is 404. Guests never see `status = 0` posts or inactive /
   hidden pages. Route order matters: `/post`, `/artikel`, `/p/*`, `/login`, `/logout`, `/akun` are
   registered before the `/:pageSlug` catch-all, so those slugs are reserved.
-* `navbar.ejs` renders `sessionUser` (set by `loadSessionUser`): a **Masuk** link for guests, or
-  the user name + a `POST /logout` form when logged in. Views must not assume it is defined
-  (`error/404` renders outside the web router); use `typeof sessionUser !== 'undefined'`.
+* `navbar.ejs` renders `login` (global Boolean from `server.js`) and `sessionUser` (set by
+  `loadSessionUser`): a **Masuk** ("Sign in") link for guests, or the user name + a `POST /logout` form when
+  logged in. Views must not assume `sessionUser` is defined (`error/404` renders outside the web
+  router); use `typeof sessionUser !== 'undefined'`. The `login` global is set for every EJS
+  render, so `if (login)` works without a guard outside the web router.
 * Website auth is session-based, API auth is JWT-based: `req.session.user = { id, name, email,
   role, loginAt }` (never the password hash), the session id is regenerated on login, and the
   `next` query/body value is limited to internal paths (no `//host`). Protect a page by adding
   `requireSessionUser` to its route. The default store is `MemoryStore`, so sessions die on restart.
-* No inline JS/CSS (CSP). Static assets live in `public/` and are served from `/`.
+* Static assets live in `public/` and are served from `/` (e.g.
+  `public/admin/js/posts-editor.js` initialises Quill for `posts.ejs`). CSP is disabled in
+  `server.js` (`helmet({ contentSecurityPolicy: false })`) so views can use external CDNs freely;
+  `themes/view/posts.ejs` links `quill.snow.css` in `<head>` and includes
+  `public/admin/js/footer.ejs`, which holds the pinned Quill JS CDN tag (version + SRI) and the
+  init tag; offline copies may be vendored under `public/assets/vendor/`.
 
 ## 11. Installation wizard (`/install`) - isolated subsystem
 
-Everything lives in `install/`; never spread installer code into `controller/`, `view/`, or
-`router/`. `server.js` only mounts it: `app.use('/install', require('./install'))`.
+Everything lives in `install/`; never spread installer code into `system/controller/`, `themes/view/`, or
+`system/router/`. `server.js` only mounts it: `app.use('/install', require('./install'))`.
 
 | Route | Purpose |
 | --- | --- |
@@ -598,28 +718,36 @@ Guard rails to preserve:
 
 ### 12.1 Add a new API resource (example: `categories`)
 
-1. `database/schema.sql`: add the table (InnoDB, utf8mb4, explicit keys). Optionally seed it in
-   `database/setup.js`.
-2. `model/category.model.js`: mirror `post.model.js` style - `const db = require('./db')`,
+1. `system/database/schema.sql`: add the table (InnoDB, utf8mb4, explicit keys). Optionally seed it in
+   `system/database/setup.js`.
+2. `system/model/category.model.js`: mirror `post.model.js` style - `const db = require('./db')`,
    exported async functions, `db.query` with `?` placeholders, whitelist for partial updates.
-3. `controller/api/category.controller.js`: `asyncHandler`, `HttpError`, `cleanText`,
+3. `system/controller/api/category.controller.js`: `asyncHandler`, `HttpError`, `cleanText`,
    `getPagination`/`buildMeta`, `success`/`created`. Never write SQL here.
-4. `validation/category.validation.js` for the rule chains, then `router/api/category.router.js`
+4. `system/validation/category.validation.js` for the rule chains, then `system/router/api/category.router.js`
    with `validate` + `authenticate` + `authorize('admin')` where needed.
-5. `router/api/index.js`: `router.use('/categories', categoryRouter);`
+5. `system/router/api/index.js`: `router.use('/categories', categoryRouter);`
 6. Document it in `README.md` (endpoint table) and in this file (section 9).
 
 ### 12.2 Add a public page
 
-1. `controller/web/<name>.controller.js` -> `res.render('<folder>/<view>', { title, ...data })`.
-2. `router/web/index.js` -> register the GET route (keep specific paths before catch-alls: `/post`,
-   `/artikel`, and the `/p/<url>` regex are registered before `/:pageSlug` and
-   `/:pageSlug/:postSlug`).
-3. `view/<name>.ejs` -> copy the structure of `view/pages.ejs` or `view/posts.ejs`, reuse
-   `partials/head`, `partials/navbar`, `partials/footer`.
+1. Reuse the built-in controller: a new page is a `pages` row whose `pages.themes` names the view
+   (`page.controller.js` -> `renderPage` renders `themes/view/<themes>.ejs`). Add a route in
+   `system/router/web/index.js` only for a path outside the `/:pageSlug` pattern, and extend
+   `page.controller.js`/`post.controller.js` there — do NOT add a new `<name>.controller.js` under
+   `system/controller/web/` (only `page` and `post` are built-in; auth stays in `auth.controller.js`).
+   Register the GET route keeping specific paths before catch-alls (`/post`, `/artikel`, and the
+   `/p/<url>` regex are registered before `/:pageSlug` and `/:pageSlug/:postSlug`).
+3. `themes/view/<name>.ejs` -> copy the structure of `themes/view/pages.ejs` or `themes/view/posts.ejs`, reuse
+   `partials/head`, `partials/navbar`, `partials/footer`. Custom variables live outside system:
+   `themes/controller/<name>.controller.js` -> export `async (locals, context) => ({ ... })` to add
+   custom variables or manual queries for that view (see section 10). If the page needs Quill,
+   link `quill.snow.css` in `<head>`, add the `#quill-editor` holder, and include
+   `public/admin/js/footer.ejs` at the end of `<body>`:
+   `<%- include('./../../public/admin/js/footer') %>` (same pattern as `themes/view/posts.ejs`).
 4. Layout per page is data too: set `pages.themes` to the view file name (`home` ->
-   `view/home.ejs`); an empty or unknown name falls back to `view/pages.ejs` via
-   `helper/theme.js` (`resolvePageView`). `pageController.renderPage` passes one locals object:
+   `themes/view/home.ejs`); an empty or unknown name falls back to `themes/view/pages.ejs` via
+   `system/helper/theme.js` (`resolvePageView`). `pageController.renderPage` passes one locals object:
    `title`, `page`, `theme`, `databaseError` (`null`), `navigation`, `posts`, `breadcrumb`,
    `children`, `pagination`. Views must read those keys instead of querying the DB again.
 5. Menu entries are **data**, not code: create a row in `pages` (`status=1`, `presence=1`) instead
@@ -629,22 +757,22 @@ Guard rails to preserve:
 
 ### 12.3 Add a column to `post`
 
-1. Update `database/schema.sql`.
+1. Update `system/database/schema.sql`.
 2. Add a one-off `ALTER TABLE` note in your summary (there is no migration runner).
 3. Add the column to `COLUMNS`/`SELECT_FIELDS` (if it should be returned) and to
-   `UPDATE_ALLOWED_FIELDS` (if it is updatable) in `model/post.model.js`; extend `create()`.
-4. Validate it in `validation/post.validation.js`, normalize it in
-   `controller/api/post.controller.js` (sanitize text/HTML), and render it in the EJS views.
+   `UPDATE_ALLOWED_FIELDS` (if it is updatable) in `system/model/post.model.js`; extend `create()`.
+4. Validate it in `system/validation/post.validation.js`, normalize it in
+   `system/controller/api/post.controller.js` (sanitize text/HTML), and render it in the EJS views.
 5. Run `npm run db:setup` or apply the `ALTER TABLE` manually, then smoke-test create + update.
 
 ### 12.4 Add a helper
 
-* Put it in `helper/<name>.js`, pure functions only, JSDoc + `module.exports` object.
+* Put it in `system/helper/<name>.js`, pure functions only, JSDoc + `module.exports` object.
 * No side effects, no `req`/`res`, no DB access.
 
-### 12.5 Change validation/error messages
+### 12.5 Change system/validation/error messages
 
-* Validation rules live in `validation/<resource>.validation.js`; messages are the second argument
+* Validation rules live in `system/validation/<resource>.validation.js`; messages are the second argument
   of `.withMessage()`. Routers only mount those chains.
 * Keep the language consistent with neighbouring messages in the same file.
 
@@ -677,12 +805,12 @@ Invoke-WebRequest http://localhost:3999/artikel -UseBasicParsing | Select-Object
 try { Invoke-WebRequest http://localhost:3999/tidak-ada -UseBasicParsing | Out-Null } catch { "404 check: $($_.Exception.Response.StatusCode.value__)" }   # expect 404
 try { Invoke-WebRequest http://localhost:3999/tentang-kami/panduan-cepat-rest-api-dengan-jwt -UseBasicParsing | Out-Null } catch { "cross-page post check: $($_.Exception.Response.StatusCode.value__)" }   # expect 404
 
-# 4. Login website (session): guest -> form, login -> /akun, logout -> session hilang
+# 4. Login website (session): guest -> form, login -> /akun, logout -> session cleared
 Invoke-WebRequest http://localhost:3999/login -UseBasicParsing | Select-Object StatusCode            # 200
 try { Invoke-WebRequest http://localhost:3999/akun -UseBasicParsing | Out-Null } catch { "guest /akun: $($_.Exception.Response.StatusCode.value__)" }   # 302
 $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Invoke-WebRequest http://localhost:3999/login -Method Post -WebSession $s -UseBasicParsing -Body @{ email='admin@mirrel9.local'; password='Admin#12345' } | Select-Object StatusCode   # 200 (mengikuti redirect ke /akun)
-(Invoke-WebRequest http://localhost:3999/akun -WebSession $s -UseBasicParsing).Content -match 'Akun Saya'                 # True
+Invoke-WebRequest http://localhost:3999/login -Method Post -WebSession $s -UseBasicParsing -Body @{ email='admin@mirrel9.local'; password='Admin#12345' } | Select-Object StatusCode   # 200 (follows the redirect to /akun)
+(Invoke-WebRequest http://localhost:3999/akun -WebSession $s -UseBasicParsing).Content -match 'Akun Saya'                 # True (heading "Akun Saya" = "My Account")
 Invoke-WebRequest http://localhost:3999/logout -Method Post -WebSession $s -UseBasicParsing | Out-Null
 try { Invoke-WebRequest http://localhost:3999/akun -WebSession $s -UseBasicParsing | Out-Null } catch { "after logout /akun: $($_.Exception.Response.StatusCode.value__)" }   # 302
 
@@ -715,7 +843,11 @@ Additional checks when relevant:
 - [ ] Auth rules unchanged on protected routes: `authenticate` + `authorize('admin','editor')`.
 - [ ] Unpublished posts (`status = 0`) and inactive/hidden pages stay invisible to guests (API and web).
 - [ ] No secrets in code, logs, commits, or docs. `.env` stays git-ignored.
-- [ ] No inline scripts/styles or external CDNs (helmet CSP would break them).
+- [ ] `helmet` stays enabled for its other headers, CSP stays intentionally off
+  (`contentSecurityPolicy: false` in `server.js`; no `<meta>` CSP in views), and third-party
+  `<script>`/`<link>` tags are written directly with a pinned version + SRI `integrity`
+  (currently Quill 2.0.3 in `themes/view/posts.ejs` and `public/admin/js/footer.ejs`) or vendored
+  in `public/assets/vendor/`.
 - [ ] Body size limits (`1mb`) and pagination caps preserved.
 - [ ] Errors returned to clients contain no stack traces in production (`NODE_ENV`).
 
@@ -723,12 +855,13 @@ Additional checks when relevant:
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Failed to lookup view "home"` / `ENOENT` after restructuring | View moved or `res.render` path stale; a long-running `node` process keeps a cached view | Match the real file path under `view/`, then restart the process |
-| `Could not find the include file ...` | include path must be relative to the including file (`partials/...` from `view/`, `../partials/...` from `view/auth/` or `view/error/`) | Adjust the path, not the views root |
-| Page still renders `view/pages.ejs` although `pages.themes` is set | theme file `view/<themes>.ejs` is missing, the name has characters outside `[a-z0-9_-]`, or the running `node` process predates the change | create the view file with a safe name and restart the process; unknown themes only log `[WEB] Tema "..." tidak ditemukan` once and fall back to `pages` |
-| `?data=json` still returns HTML | the running `node` process predates `helper/request.js`, or the query value is not exactly `json` | restart the process and call `/?data=json` (case-insensitive) |
+| `Failed to lookup view "home"` / `ENOENT` after restructuring | View moved or `res.render` path stale; a long-running `node` process keeps a cached view | Match the real file path under `themes/view/`, then restart the process |
+| `Could not find the include file ...` | include path must be relative to the including file (`partials/...` from `themes/view/`, `../partials/...` from `themes/view/auth/` or `themes/view/error/`) | Adjust the path, not the views root |
+| Page still renders `themes/view/pages.ejs` although `pages.themes` is set | theme file `themes/view/<themes>.ejs` is missing, the name has characters outside `[a-z0-9_-]`, or the running `node` process predates the change | create the view file with a safe name and restart the process; unknown themes only log `[WEB] Tema "..." tidak ditemukan` (theme "..." not found) once and fall back to `pages` |
+| Theme controller file ignored / 500 on a view | `themes/controller/<view>.controller.js` does not export a function (warns once: `harus mengekspor function` = "must export a function"), or the exported function threw | export `async (locals, context) => ({ ... })`; runtime/syntax errors surface as `error/500` and are logged by `errorHandler` - fix the controller file, then reload |
+| `?data=json` still returns HTML | the running `node` process predates `system/helper/request.js`, or the query value is not exactly `json` | restart the process and call `/?data=json` (case-insensitive) |
 | `currentPath is not defined` / `year is not defined` | rendering a view without the global locals from `server.js` | render through the app, or pass the locals explicitly |
-| `Incorrect arguments to mysqld_stmt_execute` with `LIMIT ?` | someone switched to `pool.execute` | use `pool.query` (already the case in `model/db.js`) |
+| `Incorrect arguments to mysqld_stmt_execute` with `LIMIT ?` | someone switched to `pool.execute` | use `pool.query` (already the case in `system/model/db.js`) |
 | API returns 503 for everything | MySQL not running / wrong `.env` credentials | start MySQL or run `npm run db:setup`; check `DB_*` values |
 | `/install` shows "installation finished" | `install/installed.lock` exists (it does in this copy) | expected; use `/install?force=1` only when a reinstall is intended |
 | `Port 3000 is already in use` | another instance (nodemon/plain node) is running | stop it or start with `PORT=3999` |
@@ -742,11 +875,13 @@ Additional checks when relevant:
 | `POST /login` always `401` with the demo credentials | the database was seeded with other `ADMIN_EMAIL` / `ADMIN_PASSWORD` values, or the user row was changed | `SELECT id,email,role FROM users`; re-seed (`npm run db:setup`) or update the password through the API |
 | Logged in, but the next request is a guest again | cookie not sent: `NODE_ENV=production` sets `secure: true` while testing over plain HTTP, or the browser blocks the cookie | test over `http://` with `NODE_ENV` unset, or serve HTTPS in production |
 | Session disappears after a restart | default `MemoryStore` is in-process only | expected in development; use a persistent store (e.g. `express-mysql-session`) for production |
-| `/login` renders the 404 page or a page slug | auth router not mounted before the `/:pageSlug` catch-all | keep `router.use('/', authRouter)` above `router.get('/:pageSlug', ...)` in `router/web/index.js` |
+| `/login` renders the 404 page or a page slug | auth router not mounted before the `/:pageSlug` catch-all | keep `router.use('/', authRouter)` above `router.get('/:pageSlug', ...)` in `system/router/web/index.js` |
 | `sessionUser is not defined` in a view | view rendered outside the web router (e.g. an error page) | guard with `typeof sessionUser !== 'undefined'` as `partials/navbar.ejs` does |
 | `Unknown column 'p.slug' in 'field list'` | older database without `pages.slug` | run `npm run db:setup` (it runs `syncPagesSchema`) or `ALTER TABLE pages ADD COLUMN slug VARCHAR(250) NULL, ADD UNIQUE INDEX uq_pages_slug (slug)` |
 | `DELETE /pages/:id` answers 409 | the page still has child pages or posts (`post.pagesId`) | move/delete the children or posts first |
 | UTF-8 characters look broken in SQL output | DB/table charset mismatch | keep `utf8mb4` / `utf8mb4_general_ci` as in `schema.sql` |
+| Quill on `/post/:slug` does not render (console: `Quill is not defined` / `Failed to find a valid digest` / toolbar unstyled) | script order broken (`posts-editor.js` before Quill), a CDN file 404s, an SRI `integrity` hash no longer matches the pinned CDN file, the `public/admin/js/footer.ejs` include or `#quill-editor` holder is missing, the CSS Snow link is missing from `<head>`, or the page is list mode (`post` local is null so the editor section is not rendered) | load `quill.snow.css` in `<head>`, keep the Quill `<script>` before `/admin/js/posts-editor.js` in `public/admin/js/footer.ejs`, update URL/version + `integrity` together, and open a detail URL such as `/post/<slug>` |
+| An external CDN asset (Bootstrap CSS, font, iframe) is blocked | a CSP was re-enabled (`Content-Security-Policy` header present) or an `http://` asset is loaded on an HTTPS page | keep `helmet({ contentSecurityPolicy: false })` in `server.js` (or allowlist the URL if you re-enable CSP) and use `https://` URLs |
 
 ## 16. Definition of done (what your final message must contain)
 
@@ -761,8 +896,8 @@ Additional checks when relevant:
 ## 17. Quick reference
 
 ```text
-Add API feature : schema -> model -> controller/api -> validation -> router/api -> router/api/index -> docs
-Add web page    : controller/web -> router/web -> view + partials -> public/assets
+Add API feature : schema -> model -> system/controller/api -> validation -> system/router/api -> system/router/api/index -> docs
+Add web page    : system/controller/web -> system/router/web -> themes/view + partials -> optional themes/controller/<view>.controller.js -> public/assets
 Menu entry      : insert a `pages` row (status=1, presence=1) -> navigation loads automatically
 Auth            : authenticate / optionalAuthenticate / authorize('admin','editor')
 Errors          : throw new HttpError(status, message[, errors]) inside asyncHandler

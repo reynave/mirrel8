@@ -51,11 +51,9 @@ const posts = [
       halaman server-side rendering dengan EJS. Tabel <code>pages</code> dipakai sebagai
       navigator/struktur menu, sedangkan isi setiap halaman disimpan di tabel <code>post</code>.</p>
       <ul>
-        <li><code>router</code> - mendefinisikan endpoint API dan halaman web</li>
-        <li><code>controller</code> - menangani request/response</li>
-        <li><code>model</code> - berkomunikasi dengan database MySQL</li>
-        <li><code>helper</code> - fungsi bantu seperti JWT, hashing, slug, dan format response</li>
-        <li><code>view</code> - template EJS untuk tampilan website</li>
+        <li><code>system/</code> - kode inti (router, controller, model, helper) yang tidak perlu diubah</li>
+        <li><code>themes/view</code> - template EJS untuk tampilan website</li>
+          <li><code>themes/controller</code> - controller tema untuk variable custom tiap view</li>
       </ul>
       <p>Relasi konten: satu baris <code>pages</code> memiliki banyak baris <code>post</code>
       melalui <code>pages.id = post.pagesId</code>.</p>

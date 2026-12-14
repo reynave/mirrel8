@@ -9,8 +9,8 @@
     "seed:leave": "node scripts/seed-leave-request.js",
     "start": "node server.js",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "db:setup": "node database/setup.js",
-    "db:reset": "node database/setup.js"
+    "db:setup": "node system/database/setup.js",
+    "db:reset": "node system/database/setup.js"
   },
   "keywords": [],
   "author": "",

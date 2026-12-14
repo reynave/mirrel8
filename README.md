@@ -1,8 +1,13 @@
 # CMS MIRREL 9
 
 Starter website **Express 5 + EJS + MySQL** dengan REST API dan halaman server-side rendering.
-Semua kode mengikuti alur **router -> controller -> model**, dengan folder `helper` untuk fungsi
-bantu dan folder `view` untuk template EJS.
+Semua kode inti berada di folder **`system/`** dan mengikuti alur **router -> controller -> model**,
+dengan folder `system/helper` untuk fungsi bantu. Template EJS website ada di **`themes/view/`** dan
+controller tema (variable custom per view) ada di **`themes/controller/`**.
+
+Aturan edit singkat: folder `system/` **jangan diubah** kecuali memang sedang mengerjakan logika
+inti; perubahan tampilan cukup di `themes/view/`, variable/query custom view di `themes/controller/`,
+styling di `public/assets/`, dan konfigurasi di `.env`.
 
 Arsitektur konten mengikuti pola WordPress sederhana:
 
@@ -16,57 +21,81 @@ Arsitektur konten mengikuti pola WordPress sederhana:
 server/
 ├── server.js                 # Bootstrap Express (EJS, helmet, cors, static, router, error handler)
 ├── .env / .env.example       # Konfigurasi port, database, JWT, dan session
-├── database/
-│   ├── schema.sql            # DDL tabel users_group, users, pages, post & label
-│   └── setup.js              # Migrasi + seed data demo (npm run db:setup)
-├── install/                  # Wizard instalasi database (semua kode di folder ini)
+├── doc/                      # Dokumentasi (agent-server.md, folder.md)
+├── install/                  # Wizard instalasi database; boleh dihapus setelah instalasi selesai
 │   ├── index.js              # Router /install: langkah 1-3, CSRF, sesi in-memory
 │   ├── lib/                  # database, env-file, validation, store, demo-content
 │   ├── views/                # step-database, step-admin, step-finish, locked, disabled, error
 │   └── public/install.css    # Styling wizard (mandiri, bukan public/assets/style.css)
-├── helper/
-│   ├── asyncHandler.js       # Wrapper handler async
-│   ├── httpError.js          # Error dengan status HTTP
-│   ├── response.js           # Format response { success, message, data, meta }
-│   ├── jwt.js                # Sign & verify JWT
-│   ├── password.js           # Hash & compare password (bcryptjs)
-│   ├── sanitize.js           # Sanitasi HTML/teks (sanitize-html)
-│   ├── slug.js               # slugify + slug unik
-│   ├── pagination.js         # Parsing page/limit + meta
-│   ├── navigation.js         # Menu/breadcrumb + pageHref & postHref (URL publik)
-│   ├── theme.js              # Resolusi template halaman dari pages.themes (default pages.ejs)
-│   └── format.js             # Format tanggal & potong teks untuk view
-├── middleware/
-│   ├── auth.middleware.js    # authenticate, optionalAuthenticate, authorize(role)
-│   ├── session.middleware.js # loadSessionUser, requireSessionUser (login web)
-│   ├── navigation.middleware.js # res.locals.navigation untuk semua view web
-│   ├── validate.middleware.js# Output express-validator -> error 422
-│   └── error.middleware.js   # Handler 404 & error terpusat
-├── model/
-│   ├── db.js                 # Connection pool mysql2
-│   ├── user.model.js         # Query tabel users
-│   ├── page.model.js         # Query tabel pages (navigator + slug/url publik)
-│   └── post.model.js         # Query tabel post (konten di dalam halaman + pageSlug)
-├── controller/
-│   ├── api/                  # health, auth, page, post (JSON)
-│   └── web/                  # home (landing page), post (list/detail), page (detail), auth (login)
-├── router/
-│   ├── index.js              # Mount /api/v1 dan halaman web
-│   ├── api/                  # index, health, auth, page, post router
-│   └── web/                  # index + auth.router.js (/login, /logout, /akun)
-├── validation/
-│   ├── auth.validation.js    # Aturan form login web (POST /login)
-│   ├── page.validation.js    # Aturan express-validator endpoint /pages
-│   └── post.validation.js    # Aturan express-validator endpoint /posts
-├── view/
-│   ├── home.ejs              # Fallback landing page + tema contoh (pages.themes = home)
-│   ├── auth/login.ejs        # Form login (session), auth/account.ejs contoh halaman terkunci
-│   ├── pages.ejs             # Template global halaman (landing page + /<slug>)
-│   ├── posts.ejs             # Template global post: daftar (/post) + detail (/post/:slug, /<pageSlug>/<postSlug>)
-│   ├── partials/             # head, navbar, footer (sengaja hanya 3)
-│   └── error/404.ejs,500.ejs # Halaman error
-└── public/assets/style.css   # Styling seluruh halaman
+├── system/                   # KODE INTI (DO NOT EDIT)
+│   ├── controller/
+│   │   ├── api/              # health, auth, page, post, cms (JSON)
+│   │   └── web/              # page (landing `/` + detail), post (list/detail), auth (login)
+│   ├── database/
+│   │   ├── schema.sql        # DDL tabel users_group, users, pages, post, label & widget
+│   │   └── setup.js          # Migrasi + seed data demo (npm run db:setup)
+│   ├── helper/
+│   │   ├── asyncHandler.js   # Wrapper handler async
+│   │   ├── httpError.js      # Error dengan status HTTP
+│   │   ├── response.js       # Format response { success, message, data, meta }
+│   │   ├── jwt.js            # Sign & verify JWT
+│   │   ├── password.js       # Hash & compare password (bcryptjs)
+│   │   ├── sanitize.js       # Sanitasi HTML/teks (sanitize-html)
+│   │   ├── slug.js           # slugify + slug unik
+│   │   ├── pagination.js     # Parsing page/limit + meta
+│   │   ├── navigation.js     # Menu/breadcrumb + pageHref & postHref (URL publik)
+│   │   ├── label.js          # Ambil label tabel `label` (context.label)
+│   │   ├── post.js           # Ambil satu/banyak post (context.post, context.post.all)
+│   │   ├── widget.js         # Ambil widget per category (context.widgets)
+│   │   ├── theme.js          # Resolusi template pages.themes + pemuat theme controller
+│   │   └── format.js         # Format tanggal & potong teks untuk view
+│   ├── middleware/
+│   │   ├── auth.middleware.js    # authenticate, authenticateSessionOrToken, optionalAuthenticate, authorize(role)
+│   │   ├── session.middleware.js # loadSessionUser, requireSessionUser (login web)
+│   │   ├── navigation.middleware.js # res.locals.navigation untuk semua view web
+│   │   ├── validate.middleware.js   # Output express-validator -> error 422
+│   │   └── error.middleware.js      # Handler 404 & error terpusat
+│   ├── model/
+│   │   ├── db.js             # Connection pool mysql2
+│   │   ├── user.model.js     # Query tabel users
+│   │   ├── page.model.js     # Query tabel pages (navigator + slug/url publik)
+│   │   ├── post.model.js     # Query tabel post (konten di dalam halaman + pageSlug)
+│   │   ├── label.model.js    # Query tabel label (teks/label UI)
+│   │   ├── widget.model.js   # Query tabel widget (widget global/halaman + pageSlug)
+│   │   └── cms.model.js      # Registry tabel CMS (post/widget/label) untuk editor HTML
+│   ├── router/
+│   │   ├── index.js          # Mount /api/v1 dan halaman web
+│   │   ├── api/              # index, health, auth, page, post, cms router
+│   │   └── web/              # index + auth.router.js (/login, /logout, /akun)
+│   └── validation/
+│       ├── auth.validation.js  # Aturan form login web (POST /login)
+│       ├── page.validation.js  # Aturan express-validator endpoint /pages
+│       ├── post.validation.js  # Aturan express-validator endpoint /posts
+│       └── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
+├── themes/
+│   ├── controller/           # Controller tema (boleh diedit): variable custom per view
+│   │   ├── home.controller.js    # Untuk themes/view/home.ejs
+│   │   ├── pages.controller.js   # Untuk themes/view/pages.ejs
+│   │   └── posts.controller.js   # Untuk themes/view/posts.ejs
+│   └── view/                 # Template EJS website (boleh diedit)
+│       ├── home.ejs          # Fallback landing page + tema contoh (pages.themes = home)
+│       ├── auth/login.ejs    # Form login (session), auth/account.ejs contoh halaman terkunci
+│       ├── pages.ejs         # Template global halaman (landing page + /<slug>)
+│       ├── posts.ejs         # Template global post: daftar (/post) + detail (/post/:slug, /<pageSlug>/<postSlug>)
+│       ├── partials/         # head, navbar, footer (sengaja hanya 3)
+│       └── error/404.ejs,500.ejs # Halaman error
+└── public/
+    ├── admin/js/footer.ejs  # Potongan tag CDN Quill + init (di-include posts.ejs)
+    ├── admin/js/posts-editor.js # Init Quill untuk halaman post
+    ├── assets/style.css      # Styling seluruh halaman
+    ├── upload/               # File upload (contoh: photo.jpg)
+    └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
 ```
+
+Tag CDN Quill (CSS Snow di `<head>` `themes/view/posts.ejs`, JS core + SRI di
+`public/admin/js/footer.ejs`) dan `<script src="/admin/js/posts-editor.js"></script>` ada di
+`public/admin/js/footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs` lewat
+`<%- include('./../../public/admin/js/footer') %>`.
 
 ## Persiapan
 
@@ -85,10 +114,10 @@ npm start        # production
 
 Buka `http://localhost:3000`.
 
-`npm run db:setup` menjalankan `database/schema.sql` lalu membuat data demo **tanpa menghapus**
+`npm run db:setup` menjalankan `system/database/schema.sql` lalu membuat data demo **tanpa menghapus**
 data yang sudah ada: 2 user (admin/editor), 3 halaman (`beranda`, `berita`, `tentang-kami`), dan
-4 post yang menempel ke halaman tersebut. Tabel `articles` tidak dibuat lagi. Nama database
-mengikuti `DB_NAME` di `.env` (default `cms_mirrel9`).
+4 post yang menempel ke halaman tersebut. Tabel `articles` tidak dibuat lagi; tabel `widget` dibuat
+tetapi dibiarkan kosong (tanpa seed). Nama database mengikuti `DB_NAME` di `.env` (default `cms_mirrel9`).
 
 Script ini juga menyelaraskan database lama: kolom `pages.slug`, `pages.href`,
 `pages.hrefTargetBlank` dan unique index `pages.slug` ditambahkan otomatis bila belum ada, jadi
@@ -102,7 +131,7 @@ Selain CLI `npm run db:setup`, database bisa disiapkan lewat browser:
 2. Buka `http://localhost:3000/install`
 3. **Langkah 1 - Koneksi database:** isi host, port, user, password, dan nama database.
    Tombol **Uji Koneksi** hanya mengetes koneksi; tombol **Buat Database & Lanjut** akan membuat
-   database (bila belum ada) lalu menjalankan `database/schema.sql`.
+   database (bila belum ada) lalu menjalankan `system/database/schema.sql`.
 4. **Langkah 2 - Akun administrator:** isi nama, email, dan password admin. Centang opsi data contoh
    untuk menambah 1 akun editor + 3 halaman + 4 post demo.
 5. **Langkah 3 - Selesai:** ringkasan instalasi. Wizard menulis `.env` (termasuk `JWT_SECRET` dan
@@ -111,7 +140,7 @@ Selain CLI `npm run db:setup`, database bisa disiapkan lewat browser:
 Catatan wizard:
 
 - Seluruh kode wizard berada di `server/install/` (router, view EJS, CSS, dan helper). Tidak ada
-  controller atau view tambahan di `controller/` maupun `view/`; `server.js` hanya memasangnya
+  controller atau view tambahan di `system/controller/` maupun `themes/view/`; `server.js` hanya memasangnya
   dengan `app.use('/install', require('./install'))`.
 - Jika `install/installed.lock` sudah ada, `/install` menampilkan halaman terkunci. Hapus file tersebut
   atau buka `/install?force=1` untuk instalasi ulang (skema dijalankan ulang, data lama tidak dihapus).
@@ -142,20 +171,20 @@ Akun demo hasil `npm run db:setup`:
 
 | URL | View | Keterangan |
 | --- | --- | --- |
-| `GET /` | `view/<pages.themes>.ejs`, default `view/pages.ejs` | Halaman dengan `pages.landingPage = 1` beserta post miliknya (fallback `view/home.ejs` bila belum ada landing page); `?data=json` mengembalikan locals sebagai JSON |
-| `GET /:pageSlug` | `view/<pages.themes>.ejs`, default `view/pages.ejs` | Halaman navigator dari `pages.slug` (`/berita`, `/tentang-kami`) + post milik halaman; `?data=json` mengembalikan locals sebagai JSON |
-| `GET /:pageSlug/:postSlug` | `view/posts.ejs` | Detail post di dalam halaman, mis. `/berita/panduan-cepat-rest-api-dengan-jwt`; post wajib milik halaman tersebut |
-| `GET /post` | `view/posts.ejs` | Daftar semua post, pencarian (`?search=`), pagination (`?page=`) |
-| `GET /post/:slug` | `view/posts.ejs` | Detail post lewat URL umum (tetap dipertahankan) |
+| `GET /` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman dengan `pages.landingPage = 1` beserta post miliknya via `system/controller/web/page.controller.js` (`landing` -> `renderPage`); fallback `themes/view/home.ejs` bila belum ada landing page; `?data=json` mengembalikan locals sebagai JSON |
+| `GET /:pageSlug` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman navigator dari `pages.slug` (`/berita`, `/tentang-kami`) + post milik halaman; `?data=json` mengembalikan locals sebagai JSON |
+| `GET /:pageSlug/:postSlug` | `themes/view/posts.ejs` | Detail post di dalam halaman, mis. `/berita/panduan-cepat-rest-api-dengan-jwt`; post wajib milik halaman tersebut |
+| `GET /post` | `themes/view/posts.ejs` | Daftar semua post, pencarian (`?search=`), pagination (`?page=`) |
+| `GET /post/:slug` | `themes/view/posts.ejs` | Detail post lewat URL umum (tetap dipertahankan) |
 | `GET /p/:url` | - | Redirect `301` ke `/<slug>` (kompatibilitas kolom `pages.url` lama) |
 | `GET /artikel`, `/artikel/:slug` | - | Redirect `301` ke `/post` (kompatibilitas url lama) |
-| `GET /login` | `view/auth/login.ejs` | Form login website; user yang sudah punya session dialihkan ke `/akun` (atau `?next=`) |
+| `GET /login` | `themes/view/auth/login.ejs` | Form login website; user yang sudah punya session dialihkan ke `/akun` (atau `?next=`) |
 | `POST /login` | - | Cocokkan `users.email` + bcrypt, lalu simpan `req.session.user` dan redirect |
 | `POST /logout` | - | Hapus session + cookie, redirect `/login?logout=1` |
-| `GET /akun` | `view/auth/account.ejs` | Contoh halaman terkunci (`requireSessionUser`), menampilkan isi session |
+| `GET /akun` | `themes/view/auth/account.ejs` | Contoh halaman terkunci (`requireSessionUser`), menampilkan isi session |
 
 Menu website dibangun dari tabel `pages` (`status = 1`, `presence = 1`) oleh
-`middleware/navigation.middleware.js`; halaman `landingPage = 1` dilewati karena brand sudah
+`system/middleware/navigation.middleware.js`; halaman `landingPage = 1` dilewati karena brand sudah
 mengarah ke `/`. Middleware menyimpan baris flat di `res.locals.navigationRows` dan tree-nya di
 `res.locals.navigation`, lalu `page.controller.renderPage` mengirim `navigation` (tree) bersama
 `page`, `posts`, `breadcrumb`, `children`, dan `pagination` dalam **satu objek locals** — view
@@ -163,18 +192,85 @@ cukup membaca locals tersebut dan tidak query/ambil data dari tempat lain. Karen
 mengambil barisnya, halaman `pages` tidak melakukan query `pages` kedua. Jika database belum siap,
 halaman welcome tetap tampil dan menampilkan panduan `npm run db:setup`.
 
-Template halaman mengikuti kolom `pages.themes`: `home` memakai `view/home.ejs`, nilai lain
-memakai `view/<themes>.ejs`, sedangkan nilai kosong, `default`, atau tema yang filenya tidak ada
-memakai `view/pages.ejs` sebagai template default halaman. Landing page `/` mengikuti aturan yang
-sama karena dirender lewat `controller/web/page.controller.js` (`renderPage`). Resolusi tema ada
-di `helper/theme.js`; nama tema dibatasi huruf/angka/`-`/`_` sehingga tidak bisa menunjuk file di
-luar folder `view/`.
+Template halaman mengikuti kolom `pages.themes`: `home` memakai `themes/view/home.ejs`, nilai lain
+memakai `themes/view/<themes>.ejs`, sedangkan nilai kosong, `default`, atau tema yang filenya tidak ada
+memakai `themes/view/pages.ejs` sebagai template default halaman. Landing page `/` mengikuti aturan yang
+sama karena dirender lewat `system/controller/web/page.controller.js` (`renderPage`). Resolusi tema ada
+di `system/helper/theme.js`; nama tema dibatasi huruf/angka/`-`/`_` sehingga tidak bisa menunjuk file di
+luar folder `themes/view/`.
 
-Untuk melihat data mentah, tambahkan `?data=json` pada `/` atau `/<slug>` (mis.
-`/?data=json`, `/berita?data=json&page=1`): response berisi locals halaman (`title`, `page`,
-`theme`, `databaseError`, `navigation`, `posts`, `breadcrumb`, `children`, `pagination`) sebagai
-JSON tanpa merender EJS. Error 404/500 juga dibalas JSON bila `?data=json` dikirim (lihat
-`helper/request.js`).
+### Theme controller (variable custom per view)
+
+Setiap view punya controller tema sendiri di `themes/controller/` yang boleh diedit user:
+
+| View | Theme controller | Variable bawaan dari system |
+| --- | --- | --- |
+| `themes/view/home.ejs` | `themes/controller/home.controller.js` | `title`, `databaseError`, `navigation`, `posts` (pada landing page juga tersedia `page`, `theme`, `breadcrumb`, `children`, `pagination`) |
+| `themes/view/pages.ejs` | `themes/controller/pages.controller.js` | `title`, `page`, `theme`, `databaseError`, `navigation`, `posts`, `breadcrumb`, `children`, `pagination` |
+| `themes/view/posts.ejs` | `themes/controller/posts.controller.js` | `title`, `post`, `posts`, `page`, `related`, `search`, `category`, `pagination`, `navigation` |
+
+Cara kerjanya: system menyiapkan locals bawaan -> memanggil `themes/controller/<view>.controller.js`
+sesuai nama view -> menggabungkan object yang dikembalikan controller ke locals -> render EJS
+(atau `res.json` untuk `?data=json` pada `/` dan `/<slug>`). Kalau file controller tidak ada,
+system tetap berjalan dengan locals bawaan.
+
+Bentuk file controller:
+
+```js
+module.exports = async function pagesController(locals, context) {
+  const { title, page, posts } = locals;
+  const rows = await context.db.query(
+    'SELECT COUNT(*) AS total FROM `post` WHERE `pagesId` = ? AND `status` = 1',
+    [page ? page.id : 0],
+  );
+
+  return { title, page, posts, totalPagePosts: Number(rows[0] ? rows[0].total : 0) };
+};
+```
+
+- `locals` berisi variable bawaan system yang sudah dipakai view.
+- `context` menyediakan `req`, `res`, `params`, `query`, `db` (`db.query(sql, params)`),
+  `label`, `post`, `widgets`, `models` (`label`, `page`, `post`, `user`, `widget`), dan
+  `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`).
+- Label dari tabel `label` (kolom `name` -> `content`) bisa diambil sesederhana
+  `const siteName = await context.label('site_name', 'MIRREL 9');`. Bila baris `site_name`
+  belum ada, helper otomatis meng-insert `name = 'site_name'` dengan `content = 'MIRREL 9'`;
+  bila argumen kedua kosong/tidak diisi (`context.label('site_name')`), `content` diisi
+  `'site_name'`. Baris yang sudah ada tapi `content`-nya kosong akan diisi nilai default itu
+  (isi yang sudah ada tidak ditimpa). Saat database belum siap, nilai default dikembalikan
+  tanpa insert. Untuk data lengkap gunakan `context.label.row('site_name')`
+  (`{ id, name, content, href }`) atau `context.label.all()` (`{ name: content }`).
+- Post diambil dengan `const post = await context.post('sampel_post');` -> satu object post.
+  Key diperlakukan sebagai slug URL: slug persis dicari dulu, lalu `slugify(key)` (mis.
+  `sampel_post` -> `sampel-post`). Bila belum ada, helper otomatis meng-insert post default
+  (`slug` URL tersebut, `title` = key, `h1` = title, `status` = 1, `pagesId` = 0) lalu
+  mengembalikan barisnya. Angka berarti `post.id`; opsi `{ by: 'slug' | 'category' | 'id',
+  status, pagesId }` tersedia (mode `id`/`category` hanya membaca). Default hanya post aktif
+  (`status = 1`); kirim `{ status: null }` untuk semua status. Bila database belum siap -> `null`.
+  Untuk banyak post gunakan `const daftar = await context.post.all({ limit: 6 })`
+  (array, `[]` saat database bermasalah).
+- Widget diambil dengan `const widgets = await context.widgets('categories');` -> array widget
+  aktif (`status = 1`) pada kolom `category` (`WHERE category = ?`), urut `sorting` lalu `id`.
+  Bila category non-kosong belum punya widget, helper otomatis meng-insert satu widget default
+  (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) lalu mengembalikan array
+  berisi baris tersebut. Category kosong berarti semua widget aktif; opsi `{ status, pagesId }`
+  bisa dipakai (widget `pagesId IS NULL` ikut sebagai widget global). Bila database belum siap
+  -> `[]`.
+- Return object digabung ke locals (boleh menimpa nilai bawaan, mis. `title`).
+- Tema halaman baru (`pages.themes = promo`): buat `themes/view/promo.ejs` dan opsional
+  `themes/controller/promo.controller.js` dengan pola yang sama.
+- View EJS tetap tidak boleh query database; taruh query di theme controller. Controller tema
+  berjalan di server (percayai seperti kode backend lain); di luar `NODE_ENV=production` file
+  controller di-reload per request sehingga perubahan langsung terpakai.
+
+Untuk melihat data mentah, tambahkan `?data=json` pada halaman mana pun (mis.
+`/?data=json`, `/berita?data=json&page=1`, `/berita/tips-menulis-konten-yang-mudah-dibaca?data=json`,
+`/post?data=json`): response berisi locals halaman sebagai JSON tanpa merender EJS — halaman
+navigator (`/`, `/<slug>`) mengirim `title`, `page`, `theme`, `databaseError`, `navigation`,
+`posts`, `breadcrumb`, `children`, `pagination`; halaman post (`/<pageSlug>/<postSlug>`,
+`/post`, `/post/:slug`) mengirim `title`, `navigation`, `post`, `posts`, `page`, `related`,
+`search`, `category`, `pagination`. Error 404/500 juga dibalas JSON bila `?data=json` dikirim
+(lihat `system/helper/request.js`).
 
 Slug yang dipakai router sehingga tidak boleh dipakai halaman: `post`, `artikel`, `p`, `login`,
 `logout`, `akun`, `install`, `api`, dan `assets`. Pencocokan `pages.slug` mengikuti collation
@@ -187,18 +283,31 @@ Halaman website memakai **session**, bukan JWT (JWT tetap dipakai `/api/v1`).
 
 ```
 GET  /login   -> form (email + password)
-POST /login   -> validation/auth.validation.js -> controller/web/auth.controller.js
+POST /login   -> system/validation/auth.validation.js -> system/controller/web/auth.controller.js
                  userModel.findByEmail -> bcrypt verifyPassword
                  -> req.session.regenerate() -> req.session.user = { id, name, email, role, loginAt }
                  -> redirect `next` (internal saja) atau /akun
 POST /logout  -> req.session.destroy() + clearCookie -> /login?logout=1
-GET  /akun    -> middleware/session.middleware.js requireSessionUser (tamu -> /login?next=/akun)
+GET  /akun    -> system/middleware/session.middleware.js requireSessionUser (tamu -> /login?next=/akun)
 ```
 
 Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`, `sameSite=lax`,
-`secure` hanya saat `NODE_ENV=production`, umur 1 jam). `middleware/session.middleware.js`
+`secure` hanya saat `NODE_ENV=production`, umur 1 jam). `system/middleware/session.middleware.js`
 menyalin `req.session.user` ke `res.locals.sessionUser`, sehingga `partials/navbar.ejs` bisa
 menampilkan nama user + tombol **Keluar** atau tautan **Masuk** tanpa mengubah controller.
+`server.js` juga mengisi `res.locals.login` (boolean: `true` bila `req.session.user` ada, `false`
+bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global.
+
+Halaman detail post (`themes/view/posts.ejs`) memuat **Quill 2.0.3** langsung dari CDN jsDelivr:
+CSS Snow di `<head>` dan JS core di `public/admin/js/footer.ejs` (keduanya versi dipin + SRI
+`integrity`), lalu `<script src="/admin/js/posts-editor.js">`. Footer itu di-include dari akhir
+`posts.ejs`. Editor hanya tampil di mode detail (`post` ada), diisi dari `post.content` di dalam
+`#quill-editor` (`mirrel-data-json`), dan toolbar diatur di `public/admin/js/posts-editor.js`.
+Tombol Simpan (juga shortcut `Ctrl+S` / `Cmd+S`) dan Muat memakai REST API CMS global
+`PUT/GET /api/v1/cms/posts/:id` (butuh login admin/editor lewat `/login` atau Bearer token); HTML
+hasil editor (`getSemanticHTML()`) adalah format yang sama dengan kolom `post.content`. CSP
+dinonaktifkan di `server.js`, jadi CDN
+eksternal tidak perlu allowlist.
 
 | Catatan penting | Keterangan |
 | --- | --- |
@@ -231,6 +340,9 @@ Base URL: `/api/v1`
 | POST | `/posts` | admin / editor | Membuat post |
 | PUT | `/posts/:id` | admin / editor | Memperbarui post (parsial) |
 | DELETE | `/posts/:id` | admin / editor | Menghapus post |
+| GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) |
+| GET | `/cms/:table/:id` | admin / editor | Ambil satu record CMS untuk editor HTML |
+| PUT | `/cms/:table/:id` | admin / editor | Update kolom `content` saja (HTML dibersihkan `cleanHtml()`); body `{ "content": "..." }` |
 
 Catatan: endpoint `/articles` sudah **dihapus**; seluruh konten dikelola lewat `/posts`.
 
@@ -256,6 +368,15 @@ ada ditolak dengan `422`; `pagesId = 0` berarti post belum menempel ke halaman m
 
 Endpoint `/pages/:id/posts` memaksa filter `pagesId` dari parameter sehingga isinya selalu post
 milik halaman tersebut. Pengunjung juga menerima `404` bila halamannya tidak aktif/tidak tampil.
+
+Catatan CMS editor (`/cms`): endpoint global untuk editor HTML di halaman web. Tabel yang didukung:
+`post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` hanya
+mengubah kolom `content` (string kosong diperbolehkan, HTML dibersihkan `cleanHtml()`); tabel
+`post`/`widget` ikut memperbarui `updateBy`/`updateDate`. Akses `admin`/`editor`: selain
+`Authorization: Bearer <token>`, endpoint ini menerima **session cookie** hasil `POST /login`
+(middleware `authenticateSessionOrToken`), sehingga tombol **Simpan** pada editor Quill di
+`themes/view/posts.ejs` bisa menyimpan tanpa menaruh JWT di browser. Tabel/ID yang tidak valid
+menghasilkan `422`/`404`; tanpa login `401`; role lain `403`.
 
 ### Format response
 
@@ -303,18 +424,24 @@ curl "http://localhost:3000/api/v1/pages/1/posts?limit=20"
 
 ## Menambah fitur baru
 
-1. Tambah tabel di `database/schema.sql` (dan seed di `database/setup.js` bila perlu).
-2. Buat model di `model/` yang memakai `db.query()`.
-3. Buat controller (API di `controller/api/`, halaman di `controller/web/`).
-4. Daftarkan route baru di `router/api/` atau `router/web/`.
-5. Buat view EJS di `view/` dan gunakan partials yang sudah ada.
+1. Tambah tabel di `system/database/schema.sql` (dan seed di `system/database/setup.js` bila perlu).
+2. Buat model di `system/model/` yang memakai `db.query()`.
+3. Buat controller API di `system/controller/api/`; untuk halaman web, controller bawaan system
+   hanya `page.controller.js` dan `post.controller.js` (variable custom halaman ditaruh di
+   `themes/controller/<nama view>.controller.js`, bukan controller baru di dalam `system/`).
+4. Daftarkan route baru di `system/router/api/` atau `system/router/web/`.
+5. Buat view EJS di `themes/view/` dan gunakan partials yang sudah ada.
+6. Bila view butuh variable custom/query tambahan, tambahkan di
+   `themes/controller/<nama view>.controller.js` (lihat bagian Theme controller).
 
 Endpoint yang punya relasi ke halaman sebaiknya meniru `/pages/:id/posts`: validasi dulu halaman
 induknya, lalu paksa filter `pagesId` dari parameter (bukan dari query string).
 
 ## Keamanan yang sudah diterapkan
 
-- `helmet` dengan Content Security Policy (tanpa inline script/style).
+- `helmet` untuk header keamanan standar; CSP sengaja dinonaktifkan (`contentSecurityPolicy: false`)
+  agar view bebas memuat aset dari CDN eksternal (Bootstrap, Quill, font, gambar, iframe).
+  Bila CSP ingin diaktifkan lagi, atur allowlist-nya di `server.js`.
 - `cors`, limit ukuran body JSON/urlencoded (`1mb`).
 - Password di-hash dengan `bcryptjs` (10 salt rounds).
 - Autentikasi JWT untuk REST API + pembatasan role (`admin`, `editor`).
