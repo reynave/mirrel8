@@ -9,11 +9,16 @@ const cors = require('cors');
 const router = require('./system/router');
 const installRouter = require('./install');
 const { notFoundHandler, errorHandler } = require('./system/middleware/error.middleware');
-const { SESSION_COOKIE_NAME } = require('./system/middleware/session.middleware');
+const { SESSION_COOKIE_NAME, getSessionMaxAgeMs } = require('./system/middleware/session.middleware');
 const db = require('./system/model/db');
 const { formatDate, truncate } = require('./system/helper/format');
 const { cleanText } = require('./system/helper/sanitize');
 const { pageHref, postHref } = require('./system/helper/navigation');
+const { asLogin } = require('./system/helper/editor');
+
+// Global function for theme controllers: parses `dataReturn` and swaps
+// `post.content` with the Quill widget markup only when `login` is true.
+global.asLogin = asLogin;
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -45,7 +50,7 @@ app.use(session({
     httpOnly: true,           // Blocks client-side JS from reading the cookie
     secure: process.env.NODE_ENV === 'production', // True requires HTTPS
     sameSite: 'lax',          // Helps protect against CSRF
-    maxAge: 1000 * 60 * 60    // 1 hour in milliseconds
+    maxAge: getSessionMaxAgeMs() // SESSION_EXPIRES_HOURS (jam) di .env, default 168 jam = 7 hari
   }
 }));
 

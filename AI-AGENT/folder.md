@@ -8,7 +8,12 @@ server/
 │   ├── middleware/          # auth, session, navigation, validate, error
 │   ├── model/               # SQL queries (db, user, page, post, label, widget)
 │   ├── router/              # api/ and web/
-│   └── validation/          # express-validator rule sets
+│   ├── validation/          # express-validator rule sets
+│   └── view/                # internal system templates (DO NOT EDIT)
+│       └── admin/partials/  # internal partials (DO NOT EDIT; see its README.md)
+│           ├── quill-editor.ejs  # Quill widget (rendered automatically by asLogin)
+│           ├── quill-footer.ejs  # Quill CDN assets + posts-editor.js (included by theme views)
+│           └── README.md         # Explanation of this internal partials folder
 ├── install/                 # /install wizard - DELETE THIS FOLDER WHEN DONE
 ├── themes/
 │   ├── controller/          # theme controllers (editable) - custom variables per view
@@ -27,7 +32,14 @@ server/
 
 EDIT RULES
 - Users only need to touch: themes/controller/**, themes/view/**, public/**, .env
-- Do not edit: system/**, server.js
+- Do not edit: system/**, server.js (including system/view/admin/partials/**)
+- All code and comments must be written in English (JSDoc, inline comments, EJS <%# ... %>
+  comments, developer-facing logs/messages). User-facing UI copy and database content may stay
+  in Indonesian when the site requires it. Update comments in any file you modify.
+- Theme views include the internal Quill footer only when needed (wrapped in `if (login)`):
+  <%- include('./../../system/view/admin/partials/quill-footer') %>
+  The Quill widget itself is rendered automatically by `asLogin(dataReturn)`; themes never
+  include or edit `quill-editor.ejs`.
 - install/ is only used during installation; once finished this folder may be deleted.
 - New page theme: add themes/view/<name>.ejs then fill the
   pages.themes column with that <name> (letters/digits, -, _).
@@ -64,8 +76,11 @@ THEME CONTROLLER (themes/controller/<view>.controller.js)
               when a non-empty category has no data, it auto-inserts one default
               widget and returns the array containing that row;
               options { status, pagesId }; DB down -> empty array
+            - asLogin(dataReturn) -> global function: when dataReturn.login is true,
+              post.content is replaced with the Quill widget; otherwise dataReturn
+              is returned as-is (original post content)
             - models.label / page / post / user / widget -> ready-made queries
-            - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets
+            - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets / editor
 - Global variables from res.locals (currentPath, year, appName, formatDate,
   truncate, plainText, pageHref, postHref, sessionUser, login) remain automatically
   available in EJS without being returned by the controller. `login` is a boolean:

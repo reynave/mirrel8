@@ -293,6 +293,7 @@ router.post('/admin', wrap(async (req, res) => {
       JWT_EXPIRES_IN: '7d',
       SESSION_SECRET: envFile.generateSecret(),
       SESSION_COOKIE_NAME: 'mirrel9.sid',
+      SESSION_EXPIRES_HOURS: '168',
     });
 
     lockPath = envFile.writeLock({

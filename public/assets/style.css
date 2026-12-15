@@ -913,6 +913,10 @@ table.endpoints code {
 }
 
 /* ---------- Quill editor (themes/view/posts.ejs) ---------- */
+.editor-widget + .editor-widget {
+  margin-top: 28px;
+}
+
 .editor-shell {
   background: var(--surface);
   border: 1px solid var(--border);

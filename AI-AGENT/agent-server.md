@@ -67,6 +67,10 @@ install/**      fully isolated subsystem (own router, views, CSS, helpers)
   belong in `themes/controller/<view>.controller.js` (`context.db.query` / `context.models` /
   `context.label` / `context.post` / `context.widgets`), which returns plain data merged into the
   view locals.
+* **All code and comments must be written in English** (JSDoc, inline comments, EJS `<%# ... %>`
+  blocks, developer-facing logs/errors). User-facing UI copy and database content may stay in
+  Indonesian when the site requires it. Apply this to every new or modified file and update
+  comments in files you touch.
 
 ### 3.2 Handlers and errors
 
@@ -118,16 +122,21 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS, etc.) and never add a
   `<meta>` CSP to a view.
 * Third-party assets are written directly as markup with pinned version + SRI `integrity`:
-  Quill 2.0.3 CSS Snow (`quill.snow.css`) is linked in `<head>` of `themes/view/posts.ejs`, while
-  the Quill JS (`quill.js`) and `<script src="/admin/js/posts-editor.js"></script>` live in
-  `public/admin/js/footer.ejs`, which `themes/view/posts.ejs` includes at the end of `<body>` via
-  `<%- include('./../../public/admin/js/footer') %>` (no inline script). The editor only renders
-  in post detail mode (`post` local exists), seeded from the `#quill-editor` holder's textContent
+  Quill 2.0.3 CSS Snow (`quill.snow.css`), the Quill JS (`quill.js`) and
+  `<script src="/admin/js/posts-editor.js"></script>` live in
+  `system/view/admin/partials/quill-footer.ejs` (internal system partial), which
+  `themes/view/posts.ejs` includes at the end of `<body>` via
+  `<%- include('./../../system/view/admin/partials/quill-footer') %>` (no inline script) only when
+  `login` is true. `asLogin` replaces `post.content` with the widget markup from
+  `system/view/admin/partials/quill-editor.ejs` when the request is logged in (so the HTML page and
+  `?data=json` both carry the editor; guests keep the raw `post.content`). The
+  `[data-mirrel-editor]` holder has a unique random `id` and is seeded from its own textContent
   (`post.content`) plus `mirrel-data-json`. A library can be vendored under `public/assets/vendor/` when an offline copy is
   wanted. Prefer explicit `https://` URLs for external assets.
-* Upgrade a library by editing its `<script>`/`<link>` tag (`themes/view/posts.ejs` +
-  `public/admin/js/footer.ejs` for Quill, `partials/head.ejs` for Bootstrap) and recomputing the
-  `sha384` `integrity` hash in the same change — a stale hash makes the browser reject the file.
+* Upgrade a library by editing its `<script>`/`<link>` tag
+  (`system/view/admin/partials/quill-footer.ejs` for Quill, `partials/head.ejs` for Bootstrap) and
+  recomputing the `sha384` `integrity` hash in the same change — a stale hash makes the browser
+  reject the file.
 * If CSP is ever re-enabled, remember: Quill loads its Snow CSS from jsDelivr and post content may
   contain external images/links; add the needed directives or vendor the assets locally. Quill
   output is HTML (`quill.getSemanticHTML()`) and still goes through `cleanHtml` like any other
@@ -193,7 +202,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/model/widget.model.js` | `findAll`, `findByCategory(category, { status, pagesId })`, `findById`, `create`, `update`, `remove`; every SELECT joins `pages.slug AS pageSlug` | widget (`widget` table) queries |
 | `system/model/cms.model.js` | Table registry/aliases (`post/posts`, `widget/widgets`, `label/labels`), `findById`, `updateContent` (only `content`, plus `updateBy`/`updateDate` for post/widget) | CMS editor content queries |
 | `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from `/login`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
-| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
+| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
 | `system/middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
 | `system/middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
 | `system/middleware/error.middleware.js` | 404 handler + centralized error mapping (JSON vs EJS) | error mapping |
@@ -205,6 +214,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/label.js` | `get(name, fallback = '')` -> `content`; missing row is auto-inserted with `content` = `fallback` (or `name` when fallback empty), blank content is filled with that default, DB error returns default without insert. `row(name)` -> full row or null, `all()` -> `{ name: content }` or `{}` on DB error. Exposed as callable `context.label` (alias `context.helpers.label`), with `.get`, `.row`, `.all` | label lookup + auto-seed rules |
 | `system/helper/post.js` | `post(key, options)` -> one post object or `null`; default key is a URL slug (exact slug, then `slugify(key)`); if missing, auto-inserts a default post with that slug (`title` = key, `h1` = title, `status` = 1, `pagesId` = 0). Numeric / `by: 'id'` -> `post.id` (read only), `by: 'category'` -> first matching category (read only), default `status = 1`, optional `pagesId`; DB error -> `null`. `post.all(options)` -> array of posts (`postModel.findAll`, default `status = 1`, DB error -> `[]`). Exposed as callable `context.post` (alias `context.helpers.post`) | theme controller post lookup/auto-insert |
 | `system/helper/widget.js` | `widgets(category = '', options = {})` -> array of active (`status = 1`) widget rows for that `category` (`WHERE category = ?`), ordered `sorting ASC, id ASC`; a non-empty category with no rows auto-inserts one default widget (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) and returns it in the array; empty category = all active widgets; options `{ status, pagesId }` (`pagesId` also includes global widgets with `pagesId IS NULL`); DB error -> `[]`. Exposed as callable `context.widgets` (alias `context.helpers.widgets`, `.all`) | theme controller widget lookup/auto-insert |
+| `system/helper/editor.js` | `asLogin(dataReturn)` -> theme controller locals for view/JSON: when `dataReturn.login` is true and `dataReturn.post` exists returns a copy with `post.content` = Quill widget markup rendered from `system/view/admin/partials/quill-editor.ejs` (internal); when `login` is false / no post returns `dataReturn` unchanged (original post content, no mutation); render failure -> `dataReturn` unchanged + warning, never throws. `renderEditorWidget(post)` -> widget HTML. Registered as `global.asLogin` in `server.js` and exposed as `context.asLogin` / `context.helpers.editor.asLogin` | login-gated Quill widget content for post detail |
 | `system/helper/theme.js` | `resolvePageView(theme, viewsDir)`, `DEFAULT_PAGE_VIEW`, `pageViewExists` (`pages.themes` -> view name); `applyThemeController(view, locals, context)` + `buildThemeContext(req, res)` for `themes/controller/<view>.controller.js` | page template resolution + theme controller loading |
 | `system/helper/request.js` | `wantsJsonData(req)` -> `true` when the web request has `?data=json` | JSON data mode for page routes + JSON 404/500 |
 | `system/helper/jwt.js` | `signToken`, `verifyToken`, `getExpiresIn` | token payload/expiry |
@@ -212,11 +222,11 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/format.js` | `formatDate`, `truncate` (used by views) | display formatting |
 | `system/helper/asyncHandler.js` | Promise rejection -> `next(error)` | never change behavior lightly |
 | `system/helper/httpError.js` | `HttpError(statusCode, message, errors)` | new status classes |
-| `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
-| `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer` only); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail), `themes/view/auth/` (login, account) | UI changes |
+| `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `asLogin` (`asLogin(dataReturn)` -> adds Quill widget content to `post.content` when `dataReturn.login` is true, otherwise returns `dataReturn` unchanged; also global `asLogin(dataReturn)`), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`, `editor`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
+| `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer`); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail), `themes/view/auth/` (login, account) | UI changes |
 | `public/assets/style.css` | Styling for the public site | UI changes |
-| `public/admin/js/footer.ejs` | EJS include holding the pinned Quill 2.0.3 JS CDN tag + SRI and `<script src="/admin/js/posts-editor.js"></script>`; included at the end of `themes/view/posts.ejs` (`<%- include('./../../public/admin/js/footer') %>`) | upgrading Quill / editor assets |
-| `public/admin/js/posts-editor.js` | Browser init for Quill (holder `#quill-editor`, initial HTML from holder textContent, `mirrel-data-json` metadata, toolbar config, Save/Load/Reset buttons (`#quill-save`, `#quill-load`, `#quill-reset`) via `/api/v1/cms/:table/:id`, Ctrl+S/Cmd+S save shortcut, no inline script); loaded by `public/admin/js/footer.ejs` after the Quill CDN tag | editor behaviour on the posts page |
+| `system/view/admin/partials/` | Internal system partials (do not edit): `quill-editor.ejs` (widget rendered by `asLogin`), `quill-footer.ejs` (pinned Quill 2.0.3 CSS + JS CDN tags with SRI and `<script src="/admin/js/posts-editor.js"></script>`; included at the end of `themes/view/posts.ejs` via `<%- include('./../../system/view/admin/partials/quill-footer') %>` only when `login` is true), `README.md` (folder explanation) | core maintainer only |
+| `public/admin/js/posts-editor.js` | Browser init for Quill; initialises every `[data-mirrel-editor]` holder on the page (id unique/random via `system/view/admin/partials/quill-editor.ejs`, rendered automatically by `asLogin`), initial HTML from holder textContent, `mirrel-data-json` metadata, toolbar config, per-widget Save/Load/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id`, Ctrl+S/Cmd+S saves the active editor, no inline script; loaded by `system/view/admin/partials/quill-footer.ejs` after the Quill CDN tag | editor behaviour on the posts page |
 | `system/database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label`, `widget` (no `articles`) | schema changes |
 | `system/database/setup.js` | `npm run db:setup` / `db:reset`: schema + demo users/pages/posts (`widget` stays empty) | seed changes |
 | `install/**` | Self-contained installation wizard (see section 11) | installer work only |
@@ -281,6 +291,7 @@ either implement the scripts or leave the scripts untouched and say so.
 | `JWT_EXPIRES_IN` | `7d` | token lifetime |
 | `SESSION_SECRET` | fallback string in `server.js` | `express-session` signing - **must** be set outside dev |
 | `SESSION_COOKIE_NAME` | `mirrel9.sid` | session cookie name (`system/middleware/session.middleware.js`) |
+| `SESSION_EXPIRES_HOURS` | `168` | website login session lifetime in **hours** (168 h = 7 days, keep aligned with `JWT_EXPIRES_IN=7d`); used for `express-session` `cookie.maxAge` in `server.js` via `getSessionMaxAgeMs()` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@mirrel9.local` / `Admin#12345` | `system/database/setup.js` seed only |
 
 Demo credentials from `npm run db:setup`: `admin@mirrel9.local / Admin#12345` and
@@ -537,7 +548,7 @@ CMS editor endpoints (`/cms`, generic content update):
 * Auth uses `authenticateSessionOrToken`: if an `Authorization: Bearer` header exists it follows the
   normal JWT path; otherwise it reads `req.session.user` (from `POST /login`), re-loads the user from
   the database, then `authorize('admin','editor')` enforces the role. This powers the Quill editor
-  buttons in `themes/view/posts.ejs` (`#quill-editor[mirrel-data-json]` -> `/api/v1/cms/posts/:id`).
+  buttons in `themes/view/posts.ejs` (`[data-mirrel-editor][mirrel-data-json]` -> `/api/v1/cms/posts/:id`).
 
 Success envelope (message examples are the Indonesian strings the API really returns):
 
@@ -588,7 +599,7 @@ section 11.
 | --- | --- | --- | --- | --- |
 | GET | `/` | `themes/view/<pages.themes>.ejs` (default `themes/view/pages.ejs`; fallback `themes/view/home.ejs`; `?data=json` -> JSON) | `system/controller/web/page.controller.js` (`landing`) -> `renderPage` | `title`, `page` (`landingPage = 1`), `theme`, `databaseError` (`null`), `navigation` (menu tree), `posts` (posts of that page), `breadcrumb`, `children`, `pagination`; fallback: `title`, `databaseError`, `navigation`, `posts` (3 latest) |
 | GET | `/:pageSlug` | `themes/view/<pages.themes>.ejs` (default `themes/view/pages.ejs`; `?data=json` -> JSON) | `system/controller/web/page.controller.js` (`detail`) | `title`, `page` (`pages.slug`), `theme`, `databaseError` (`null`), `navigation` (menu tree), `posts` (posts of that page), `breadcrumb`, `children`, `pagination` |
-| GET | `/:pageSlug/:postSlug` | `themes/view/posts.ejs` (`?data=json` -> JSON) | `system/controller/web/post.controller.js` (`detailByPage`) | one shape via `postViewLocals` (note below): `title`, `navigation`, `post` (published, `pagesId` must match the page), `page`, `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
+| GET | `/:pageSlug/:postSlug` | `themes/view/posts.ejs` (`?data=json` -> JSON) | `system/controller/web/post.controller.js` (`detailByPage`) | one shape via `postViewLocals` (note below): `title`, `navigation`, `post` (published, `pagesId` must match the page), `page`, `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`), `login` (Boolean) |
 | GET | `/post` | `themes/view/posts.ejs` (`?data=json` -> JSON) | `system/controller/web/post.controller.js` (`list`) | same shape: `title`, `navigation`, `posts`, `search`, `category`, `pagination` (meta), `post` (`null`), `page` (`null`), `related` (`[]`) |
 | GET | `/post/:slug` | `themes/view/posts.ejs` (`?data=json` -> JSON) | same (`detail`) | same shape: `title`, `navigation`, `post` (published only), `page` (parent page or `null`), `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
 | GET | `/p/<url>` | - | `system/controller/web/page.controller.js` (`legacy`) | 301 to `pageHref(page)` (`/<slug>`); 404 when nothing matches |
@@ -607,10 +618,11 @@ View rules:
   `system/controller/web/post.controller.js` (and each handler returns that same locals object
   as JSON when `?data=json`), which always sends `title`, `navigation`, `post`
   (`null` in list mode), `posts` (`[]` in detail mode), `page` (parent page or `null`),
-  `related` (`[]` in list mode), `search`, `category` and `pagination` (`null` in detail mode),
-  then applies `themes/controller/posts.controller.js` via `applyThemeController`.
+  `related` (`[]` in list mode), `search`, `category`, `pagination` (`null` in detail mode) and
+  `login` (`Boolean(res.locals.login)`, so theme controllers can destructure it directly), then
+  applies `themes/controller/posts.controller.js` via `applyThemeController`.
   The template reads those keys directly (`post`, `posts`, `page`, `related`, `search`,
-  `category`, `pagination`) — do not re-add `typeof` guards or alias copies such as
+  `category`, `pagination`, `login`) — do not re-add `typeof` guards or alias copies such as
   `postDetail`/`postList`; extend `postViewLocals` instead.
 * Global locals come from `server.js`: `currentPath`, `year`, `appName`, `formatDate`,
   `truncate`, `plainText`, `pageHref`, `postHref`, and `login` (Boolean, true when
@@ -682,9 +694,9 @@ View rules:
 * Static assets live in `public/` and are served from `/` (e.g.
   `public/admin/js/posts-editor.js` initialises Quill for `posts.ejs`). CSP is disabled in
   `server.js` (`helmet({ contentSecurityPolicy: false })`) so views can use external CDNs freely;
-  `themes/view/posts.ejs` links `quill.snow.css` in `<head>` and includes
-  `public/admin/js/footer.ejs`, which holds the pinned Quill JS CDN tag (version + SRI) and the
-  init tag; offline copies may be vendored under `public/assets/vendor/`.
+  `themes/view/posts.ejs` includes `system/view/admin/partials/quill-footer.ejs`, which holds the
+  pinned Quill CSS + JS CDN tags (version + SRI) and the init tag; offline copies may be vendored
+  under `public/assets/vendor/`.
 
 ## 11. Installation wizard (`/install`) - isolated subsystem
 
@@ -742,9 +754,11 @@ Guard rails to preserve:
    `partials/head`, `partials/navbar`, `partials/footer`. Custom variables live outside system:
    `themes/controller/<name>.controller.js` -> export `async (locals, context) => ({ ... })` to add
    custom variables or manual queries for that view (see section 10). If the page needs Quill,
-   link `quill.snow.css` in `<head>`, add the `#quill-editor` holder, and include
-   `public/admin/js/footer.ejs` at the end of `<body>`:
-   `<%- include('./../../public/admin/js/footer') %>` (same pattern as `themes/view/posts.ejs`).
+   return `asLogin(dataReturn)` so `post.content` holds the internal `[data-mirrel-editor]` widget
+   (`system/view/admin/partials/quill-editor.ejs`; do not edit or include it from a theme), and
+   include `system/view/admin/partials/quill-footer.ejs` at the end of `<body>`:
+   `<%- include('./../../system/view/admin/partials/quill-footer') %>` (same pattern as
+   `themes/view/posts.ejs`; it already contains `quill.snow.css`).
 4. Layout per page is data too: set `pages.themes` to the view file name (`home` ->
    `themes/view/home.ejs`); an empty or unknown name falls back to `themes/view/pages.ejs` via
    `system/helper/theme.js` (`resolvePageView`). `pageController.renderPage` passes one locals object:
@@ -846,7 +860,7 @@ Additional checks when relevant:
 - [ ] `helmet` stays enabled for its other headers, CSP stays intentionally off
   (`contentSecurityPolicy: false` in `server.js`; no `<meta>` CSP in views), and third-party
   `<script>`/`<link>` tags are written directly with a pinned version + SRI `integrity`
-  (currently Quill 2.0.3 in `themes/view/posts.ejs` and `public/admin/js/footer.ejs`) or vendored
+  (currently Quill 2.0.3 in `system/view/admin/partials/quill-footer.ejs`) or vendored
   in `public/assets/vendor/`.
 - [ ] Body size limits (`1mb`) and pagination caps preserved.
 - [ ] Errors returned to clients contain no stack traces in production (`NODE_ENV`).
@@ -880,7 +894,7 @@ Additional checks when relevant:
 | `Unknown column 'p.slug' in 'field list'` | older database without `pages.slug` | run `npm run db:setup` (it runs `syncPagesSchema`) or `ALTER TABLE pages ADD COLUMN slug VARCHAR(250) NULL, ADD UNIQUE INDEX uq_pages_slug (slug)` |
 | `DELETE /pages/:id` answers 409 | the page still has child pages or posts (`post.pagesId`) | move/delete the children or posts first |
 | UTF-8 characters look broken in SQL output | DB/table charset mismatch | keep `utf8mb4` / `utf8mb4_general_ci` as in `schema.sql` |
-| Quill on `/post/:slug` does not render (console: `Quill is not defined` / `Failed to find a valid digest` / toolbar unstyled) | script order broken (`posts-editor.js` before Quill), a CDN file 404s, an SRI `integrity` hash no longer matches the pinned CDN file, the `public/admin/js/footer.ejs` include or `#quill-editor` holder is missing, the CSS Snow link is missing from `<head>`, or the page is list mode (`post` local is null so the editor section is not rendered) | load `quill.snow.css` in `<head>`, keep the Quill `<script>` before `/admin/js/posts-editor.js` in `public/admin/js/footer.ejs`, update URL/version + `integrity` together, and open a detail URL such as `/post/<slug>` |
+| Quill on `/post/:slug` does not render (console: `Quill is not defined` / `Failed to find a valid digest` / toolbar unstyled) | script order broken (`posts-editor.js` before Quill), a CDN file 404s, an SRI `integrity` hash no longer matches the pinned CDN file, the `system/view/admin/partials/quill-footer.ejs` include or the `[data-mirrel-editor]` holder (from `system/view/admin/partials/quill-editor.ejs` rendered by `asLogin`) is missing, the CSS Snow link is missing from `quill-footer.ejs`, or the page is list mode (`post` local is null so the editor section is not rendered) | include `quill-footer.ejs` at the end of `<body>` only when `login` is true, keep the Quill `<script>` before `/admin/js/posts-editor.js` in `quill-footer.ejs`, update URL/version + `integrity` together, and open a detail URL such as `/post/<slug>` |
 | An external CDN asset (Bootstrap CSS, font, iframe) is blocked | a CSP was re-enabled (`Content-Security-Policy` header present) or an `http://` asset is loaded on an HTTPS page | keep `helmet({ contentSecurityPolicy: false })` in `server.js` (or allowlist the URL if you re-enable CSP) and use `https://` URLs |
 
 ## 16. Definition of done (what your final message must contain)

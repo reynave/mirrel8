@@ -8,13 +8,13 @@
   <%- include('partials/navbar') %>
 
   <%
-    // `posts.ejs` melayani dua mode dari SATU bentuk locals (`postViewLocals` di
-    // controller/web/post.controller.js): daftar (`/post`) dan detail
-    // (`/post/:slug`, `/<pageSlug>/<postSlug>`). Mode detail ditandai locals
-    // `post`; key lainnya selalu dikirim (null/[]/'') sehingga cukup dipakai
-    // langsung: post, posts, page, related, search, category, pagination.
-    // Variabel di bawah hanya untuk nilai yang dihitung & dipakai berulang:
-    // URL pagination butuh `search`/`category` ikut terbawa, dipakai 2x.
+    // `posts.ejs` serves two modes from ONE locals shape (`postViewLocals` in
+    // controller/web/post.controller.js): list (`/post`) and detail
+    // (`/post/:slug`, `/<pageSlug>/<postSlug>`). Detail mode is marked by the
+    // `post` local; every other key is always sent (null/[]/'') so it can be
+    // used directly: post, posts, page, related, search, category, pagination.
+    // The variables below are only for values computed and reused:
+    // the pagination URL must carry `search`/`category` and is used twice.
     const postPageHref = (targetPage) => {
       const params = new URLSearchParams({ page: String(targetPage) });
       if (search) params.set('search', search);
@@ -51,6 +51,8 @@
               <img class="post-detail-thumb" src="<%= post.img %>" alt="<%= post.title %>">
             <% } %>
 
+            <%# post.content is processed by the theme controller: when login = true it
+                contains Quill widget markup (unique + random holder); for guests it is the original content. %>
             <div class="post-detail-content">
               <%- post.content %>
             </div>
@@ -166,46 +168,12 @@
 
 
 
-  <%# Editor Quill hanya di mode detail karena butuh post.content sebagai isi awal. %>
-  <% if (post) { %>
-    <section class="section section-alt">
-      <div class="container">
-        <div class="section-head">
-          <h2>Editor konten (Quill)</h2>
-          <p>
-            Edit konten post <code><%= post.slug %></code> di bawah. <strong>Simpan</strong>
-            (atau tekan <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Cmd</kbd>+<kbd>S</kbd>)
-            memperbarui field <code>content</code> lewat
-            <code>PUT /api/v1/cms/posts/:id</code>, <strong>Muat</strong> mengambil ulang dari
-            <code>GET /api/v1/cms/posts/:id</code>. Login sebagai admin/editor lewat
-            <a href="/login">/login</a> diperlukan untuk menyimpan.
-          </p>
-        </div>
-
-        <%# Isi awal editor: post.content di-escape EJS di dalam holder; posts-editor.js
-            membaca textContent + mirrel-data-json sebelum Quill diinisialisasi. %>
-        <div class="editor-shell">
-          <div id="quill-editor" mirrel-data-json="{id: '<%= post.id %>',table: 'posts'}"><%= post.content %></div>
-        </div>
-
-          <div class="editor-actions">
-            <button id="quill-save" class="btn btn-primary" type="button" title="Simpan ke database (Ctrl+S)">Save</button>
-       
-          <button id="quill-reset" class="btn btn-reset" type="button">Reset</button>  
-          <span id="quill-status" class="muted editor-status" role="status" aria-live="polite"></span>
-        </div>
- 
-        
-        <!-- <pre id="quill-output" class="editor-output" aria-live="polite"></pre> -->
-      </div>
-    </section>
-  <% } %>
-
   <%- include('partials/footer') %>
 
-
-
-  <%- include('./../../public/admin/js/footer') %>
+  <%# Quill assets are only needed when logged in (post.content contains the editor widget). %>
+  <% if (typeof login !== 'undefined' && login) { %>
+    <%- include('./../../system/view/admin/partials/quill-footer') %>
+  <% } %>
 
 </body>
 </html>

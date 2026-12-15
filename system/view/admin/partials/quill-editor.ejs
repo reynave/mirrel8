@@ -1,0 +1,41 @@
+<%#
+  Quill editor widget for one post (internal system, DO NOT EDIT).
+
+  This file is part of the core `system/` code and is rendered automatically by
+  `system/helper/editor.js` (global `asLogin(dataReturn)`). A theme only needs to
+  call `return asLogin(dataReturn)` from its theme controller; when login = true,
+  post.content automatically contains this widget markup. Themes must NOT include
+  this partial directly.
+
+  One page may hold many editors (e.g. many post.content values). Therefore the
+  holder `id` is UNIQUE + RANDOM per render: the post ID separates posts, and the
+  random suffix prevents collisions when the partial is rendered more than once
+  for the same post. posts-editor.js does NOT look up editors by id; it matches
+  `data-mirrel-editor` (holder), `[data-mirrel-editor-widget]` (wrapper),
+  `data-quill-action` (buttons) and `data-quill-status` (message).
+
+  Initial editor content: post.content is EJS-escaped inside the holder;
+  posts-editor.js reads textContent + mirrel-data-json before Quill initializes.
+  `mirrel-data-json` contains `{ id, table }` for the global CMS REST API target.
+%>
+<%
+  const postKey = String(post.id == null ? 'x' : post.id).replace(/[^a-zA-Z0-9_-]/g, '');
+  const editorId = `quill-editor-${postKey}-${Math.random().toString(36).slice(2, 10)}`;
+%>
+ 
+<div class="editor-widget" data-mirrel-editor-widget>
+  <div class="editor-shell">
+    <div
+      id="<%= editorId %>"
+      class="quill-editor"
+      data-mirrel-editor
+      mirrel-data-json="{id: '<%= post.id %>',table: 'posts'}"
+    ><%= post.content %></div>
+  </div>
+
+  <div class="editor-actions">
+    <button class="btn btn-primary" type="button" data-quill-action="save" title="Simpan ke database (Ctrl+S)">Save</button>
+    <button class="btn btn-reset" type="button" data-quill-action="reset">Reset</button>
+    <span class="muted editor-status" role="status" aria-live="polite" data-quill-status></span>
+  </div>
+</div>

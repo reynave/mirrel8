@@ -165,13 +165,16 @@ async function applyThemeController(viewName, locals, context = {}) {
  * @returns {{ req: object, res: object, params: object, query: object, db: object,
  *   label: Function, post: Function, widgets: Function,
  *   models: { label: object, page: object, post: object, user: object, widget: object },
+ *   asLogin: Function,
  *   helpers: { format: object, sanitize: object, slug: object, pagination: object,
- *     navigation: object, label: object, post: object, widgets: object } }}
+ *     navigation: object, label: object, post: object, widgets: object,
+ *     editor: object } }}
  */
 function buildThemeContext(req, res) {
   const labelHelper = require('./label');
   const postHelper = require('./post');
   const widgetsHelper = require('./widget');
+  const editorHelper = require('./editor');
 
   return {
     req,
@@ -190,6 +193,9 @@ function buildThemeContext(req, res) {
     // Array widget aktif berdasarkan category `WHERE category = ?`
     // (auto-insert widget default bila category belum ada).
     widgets: widgetsHelper,
+    // Data return sesuai status login: login true -> post.content diganti widget
+    // Quill, login false -> data asli. Global: `return asLogin(dataReturn)`.
+    asLogin: editorHelper.asLogin,
     models: {
       label: require('../model/label.model'),
       page: require('../model/page.model'),
@@ -206,6 +212,7 @@ function buildThemeContext(req, res) {
       label: labelHelper,
       post: postHelper,
       widgets: widgetsHelper,
+      editor: editorHelper,
     },
   };
 }

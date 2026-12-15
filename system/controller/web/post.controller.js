@@ -52,6 +52,9 @@ async function postViewLocals(req, res, data) {
     search: data.search || '',
     category: data.category || '',
     pagination: data.pagination || null,
+    // Login state copied into locals so theme controllers can destructure it
+    // directly (`const { login } = locals || {}`) like any other local.
+    login: Boolean(res && res.locals && res.locals.login),
   };
 
   return applyThemeController('posts', locals, buildThemeContext(req, res));

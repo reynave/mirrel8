@@ -61,7 +61,12 @@ Existing examples in the repo: `themes/view/about.ejs` + `themes/controller/abou
    existing views. For a new template, create separate asset files (e.g. `/assets/css/<name>.css`).
 10. **No inline styles/event handlers** (repo convention): put CSS in a `.css` file and JS in a `.js`
     file. External CDNs are allowed (CSP is disabled in `server.js`), but pin the version + SRI like
-    the examples in `themes/view/partials/head.ejs` and `public/admin/js/footer.ejs`.
+    the examples in `themes/view/partials/head.ejs` and
+    `system/view/admin/partials/quill-footer.ejs`.
+11. **All code and comments must be written in English** (JSDoc, inline comments, EJS `<%# ... %>`
+    blocks, developer-facing logs and messages). User-facing copy/content data (labels, UI text,
+    database content) may stay in Indonesian when the site requires it. This applies to every new
+    or modified file; update comments in a file you touch.
 
 ---
 
@@ -141,7 +146,7 @@ fastest way to inspect locals + controller output without reading HTML.
 
 Routes `/post`, `/post/:slug`, `/<pageSlug>/<postSlug>` are rendered by `post.controller.js` (not
 through `renderPage`) using the view `themes/view/posts.ejs` + `themes/controller/posts.controller.js`
-with different locals: `title, navigation, post, posts, page, related, search, category, pagination`.
+with different locals: `title, navigation, post, posts, page, related, search, category, pagination, login`.
 Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends page locals
 (`page`, a `posts` list, `breadcrumb`, ...) which are not the shape of post detail locals.
 
@@ -162,7 +167,7 @@ Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends p
 
 ### 4.3 `context` for the theme controller
 
-`context` = `{ req, res, params, query, db, label, post, widgets, models, helpers }`.
+`context` = `{ req, res, params, query, db, label, post, widgets, asLogin, models, helpers }`.
 
 | API | Result / notes |
 | --- | --- |
@@ -173,8 +178,9 @@ Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends p
 | `await context.post(key, options)` | one post object or `null`. Numeric `key` / `{ by: 'id' }` -> by id (read only); `{ by: 'category' }` -> the first post in that category (read only); default `{ by: 'slug' }` -> exact `slug` match then `slugify(key)` (underscores treated as `-`), and when still missing it **auto-inserts** a default post (`slug`, `pagesId` 0, `status` 1, `title = key`). Default is `status = 1` only; `{ status: null }` for all statuses; `{ pagesId }` restricts to a page. DB down -> `null`. |
 | `await context.post.all(options)` | array of posts (`limit` default 20, ordered by `sorting` ASC then newest `publishedDate`). Options: `limit`, `offset`, `status` (default 1), `pagesId`, `usersGroupId`, `category`, `search`. DB error -> `[]`. |
 | `await context.widgets(category, options)` | array of active widgets (`status = 1`) in that `category`, ordered by `sorting` then `id`. A non-empty category without data -> auto-inserts one default widget (`title = category`, `status = 1`, `sorting = 999`). Empty category -> all active widgets. Options: `{ status, pagesId }` (global widgets with `pagesId IS NULL` are included as well). DB error -> `[]`. |
+| `await asLogin(dataReturn)` | global function (`system/helper/editor.js`, also `context.asLogin` / `context.helpers.editor.asLogin`): pass the controller's returned locals. When `dataReturn.login` is true and `dataReturn.post` exists -> returns a copy with `post.content` replaced by the Quill widget markup (`system/view/admin/partials/quill-editor.ejs`, internal); when `login` is false / no post -> returns `dataReturn` unchanged (original `post.content`). The original post object is never mutated; render failure -> `dataReturn` unchanged + warning, never throws. Example: `return asLogin(dataReturn);` |
 | `context.models.label/page/post/user/widget` | ready-made models (`findAll`, `findById`, `findBySlug`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, etc.; see `system/model/*.model.js`) |
-| `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets` | system helpers: `formatDate`/`truncate`, `cleanHtml`/`cleanText`, `slugify`/`uniqueSlug`, `getPagination`/`buildMeta`, `pageHref`/`postHref`/`buildNavigation`/`findBreadcrumb`, plus the `label`, `post`, `widgets` helpers |
+| `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers: `formatDate`/`truncate`, `cleanHtml`/`cleanText`, `slugify`/`uniqueSlug`, `getPagination`/`buildMeta`, `pageHref`/`postHref`/`buildNavigation`/`findBreadcrumb`, plus the `label`, `post`, `widgets`, and `editor` helpers |
 | `context.req/res`, `context.params`, `context.query` | Express request; `query` is useful for custom filters/pagination (`?page=`, `?search=`) |
 
 Auto-insert note: calls to `label(...)`, `post('<slug>')`, and `widgets('<category>')` **write to the
@@ -278,11 +284,16 @@ Path mapping:
      the CMS navbar markup or create a new partial `themes/view/partials/<name>-navbar.ejs`.
 4. Replace the static text according to the data map (section 7), then wrap repeated parts in EJS loops.
 5. Do not put queries/database logic in the view; read variables from locals/controller.
-6. When a Quill editor (`#quill-editor`) is needed, copy the pattern in `themes/view/posts.ejs`: CSS
-   Snow in `<head>`, then include `<%- include('./../../public/admin/js/footer') %>` before `</body>`
-   (it holds the Quill CDN + `/admin/js/posts-editor.js`). The init uses the `#quill-editor` holder
-   that also carries the initial content (`post.content`, escaped by EJS) and the
-   `mirrel-data-json` metadata. Do not include it on ordinary public pages.
+6. When a Quill editor is needed, copy the pattern in `themes/view/posts.ejs`: include
+   `<%- include('./../../system/view/admin/partials/quill-footer') %>` before `</body>` (it holds
+   the Quill CDN CSS + JS + `/admin/js/posts-editor.js`) only when `login` is true, and return
+   `return asLogin(dataReturn)` from the theme controller. The widget markup is internal
+   (`system/view/admin/partials/quill-editor.ejs`, rendered automatically by `asLogin`); themes
+   must not edit or include it. Its holder has `data-mirrel-editor`, a unique random `id`, the
+   initial content (`post.content`, escaped by EJS) and the `mirrel-data-json` metadata. Many
+   editors can share one page; the script matches each editor's buttons (`data-quill-action`)
+   and status (`data-quill-status`) inside its `[data-mirrel-editor-widget]` wrapper. When
+   logged in `post.content` holds the widget; guests get plain `post.content`.
 
 ### Step 4 - Create `themes/controller/<name>.controller.js`
 
@@ -484,12 +495,22 @@ View:
 ### 6.5 Include partials & the Quill editor
 
 - CMS partials: `partials/head`, `partials/navbar`, `partials/footer` (always relative to
-  `themes/view/`). New partials for a custom theme should carry the theme prefix, e.g.
-  `themes/view/partials/about-cta.ejs`, included with `<%- include('partials/about-cta') %>`.
-- Quill footer: `<%- include('./../../public/admin/js/footer') %>` only when the view has a
-  `<div id="quill-editor">` and needs an HTML editor. The `quill.snow.css` CSS + SRI goes in that
-  page's `<head>` (see `themes/view/posts.ejs`). Public pages without an editor do not need this
-  include; `public/admin/js/posts-editor.js` stops by itself when `#quill-editor` is absent.
+  `themes/view/`). New partials for a custom theme should carry the
+  theme prefix, e.g. `themes/view/partials/about-cta.ejs`, included with
+  `<%- include('partials/about-cta') %>`.
+- Quill widget: internal `system/view/admin/partials/quill-editor.ejs` (DO NOT edit or include it
+  from a theme). It is rendered automatically by the global `asLogin(dataReturn)`
+  (`system/helper/editor.js`) when `login` is true; each rendered holder gets a unique random id,
+  safe for many posts.
+- Quill footer: `system/view/admin/partials/quill-footer.ejs` is an internal system partial (do
+  not edit it; see its folder `README.md`). Include it only when the view has a
+  `[data-mirrel-editor]` holder (e.g. from `post.content` produced by `asLogin`; content +
+  attributes) and needs an HTML editor: `<%- include('./../../system/view/admin/partials/quill-footer') %>`.
+  In `themes/view/posts.ejs` it is wrapped in `if (login)` because the widget only exists for
+  logged-in users (`post.content` holds the widget markup only when `login = true`; see
+  `themes/controller/posts.controller.js`). It holds both the pinned `quill.snow.css`/`quill.js`
+  CDN tags (SRI) and `/admin/js/posts-editor.js`. Public pages without an editor do not need this
+  include; `public/admin/js/posts-editor.js` stops by itself when no editor holder is present.
 
 ---
 
@@ -567,9 +588,11 @@ dynamic meta (`page.metadataDescription`, `page.metadataKeywords`, `page.metadat
   `GET/PUT /api/v1/cms/:table/:id` (tables `posts`, `widgets`, `labels`). This endpoint accepts the
   `/login` session cookie or a Bearer token with role `admin`/`editor`; `PUT` only updates the
   `content` column, which is cleaned by `cleanHtml()`. The target record is read from the
-  `mirrel-data-json="{id: '...',table: 'posts'}"` attribute on `#quill-editor`.
-  The editor's **Save** button (`#quill-save`) is also bound to the `Ctrl+S`
-  (Windows/Linux) / `Cmd+S` (macOS) shortcut, preventing the browser's built-in save dialog.
+  `mirrel-data-json="{id: '...',table: 'posts'}"` attribute on the `[data-mirrel-editor]` holder
+  (id is unique/random per editor; buttons are `[data-quill-action="save|reset"]` inside the same
+  `[data-mirrel-editor-widget]`). The editor's **Save** button (`[data-quill-action="save"]`,
+  legacy `#quill-save`) is also bound to the `Ctrl+S` (Windows/Linux) / `Cmd+S` (macOS) shortcut
+  for the active editor, preventing the browser's built-in save dialog.
 - Contact forms/newsletters that need storage require a new endpoint; the theme layer cannot add one
   without editing `system/`. For a quick solution point the form action at an external service
   (Formspree, etc.) or coordinate with the core code owner.

@@ -67,11 +67,16 @@ server/
 │   │   ├── index.js          # Mount /api/v1 dan halaman web
 │   │   ├── api/              # index, health, auth, page, post, cms router
 │   │   └── web/              # index + auth.router.js (/login, /logout, /akun)
-│   └── validation/
-│       ├── auth.validation.js  # Aturan form login web (POST /login)
-│       ├── page.validation.js  # Aturan express-validator endpoint /pages
-│       ├── post.validation.js  # Aturan express-validator endpoint /posts
-│       └── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
+│   ├── validation/
+│   │   ├── auth.validation.js  # Aturan form login web (POST /login)
+│   │   ├── page.validation.js  # Aturan express-validator endpoint /pages
+│   │   ├── post.validation.js  # Aturan express-validator endpoint /posts
+│   │   └── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
+│   └── view/
+│       └── admin/partials/  # Partial internal (jangan diedit user)
+│           ├── quill-editor.ejs  # Widget Quill (dirender asLogin)
+│           ├── quill-footer.ejs  # Aset CDN Quill + init (di-include dari theme view)
+│           └── README.md         # Penjelasan isi folder partial internal
 ├── themes/
 │   ├── controller/           # Controller tema (boleh diedit): variable custom per view
 │   │   ├── home.controller.js    # Untuk themes/view/home.ejs
@@ -85,17 +90,18 @@ server/
 │       ├── partials/         # head, navbar, footer (sengaja hanya 3)
 │       └── error/404.ejs,500.ejs # Halaman error
 └── public/
-    ├── admin/js/footer.ejs  # Potongan tag CDN Quill + init (di-include posts.ejs)
     ├── admin/js/posts-editor.js # Init Quill untuk halaman post
     ├── assets/style.css      # Styling seluruh halaman
     ├── upload/               # File upload (contoh: photo.jpg)
     └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
 ```
 
-Tag CDN Quill (CSS Snow di `<head>` `themes/view/posts.ejs`, JS core + SRI di
-`public/admin/js/footer.ejs`) dan `<script src="/admin/js/posts-editor.js"></script>` ada di
-`public/admin/js/footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs` lewat
-`<%- include('./../../public/admin/js/footer') %>`.
+Tag CDN Quill (CSS Snow + JS core + SRI) dan `<script src="/admin/js/posts-editor.js"></script>`
+ada di `system/view/admin/partials/quill-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
+lewat `<%- include('./../../system/view/admin/partials/quill-footer') %>` hanya saat `login = true`
+(tamu tidak memuat aset Quill). Semua partial di `system/view/admin/partials/` adalah file internal
+system (jangan diedit/dipindah oleh user); lihat `system/view/admin/partials/README.md` untuk
+penjelasannya.
 
 ## Persiapan
 
@@ -159,6 +165,7 @@ Variabel `.env` yang dipakai:
 | `JWT_EXPIRES_IN` | `7d` | Masa berlaku token JWT |
 | `SESSION_SECRET` | - | **Wajib diganti** sebelum production (session login web) |
 | `SESSION_COOKIE_NAME` | `mirrel9.sid` | Nama cookie session website |
+| `SESSION_EXPIRES_HOURS` | `168` | Umur login session website dalam **jam** (168 jam = 7 hari = `JWT_EXPIRES_IN=7d`; samakan dengan `JWT_EXPIRES_IN`) |
 
 Akun demo hasil `npm run db:setup`:
 
@@ -207,7 +214,7 @@ Setiap view punya controller tema sendiri di `themes/controller/` yang boleh die
 | --- | --- | --- |
 | `themes/view/home.ejs` | `themes/controller/home.controller.js` | `title`, `databaseError`, `navigation`, `posts` (pada landing page juga tersedia `page`, `theme`, `breadcrumb`, `children`, `pagination`) |
 | `themes/view/pages.ejs` | `themes/controller/pages.controller.js` | `title`, `page`, `theme`, `databaseError`, `navigation`, `posts`, `breadcrumb`, `children`, `pagination` |
-| `themes/view/posts.ejs` | `themes/controller/posts.controller.js` | `title`, `post`, `posts`, `page`, `related`, `search`, `category`, `pagination`, `navigation` |
+| `themes/view/posts.ejs` | `themes/controller/posts.controller.js` | `title`, `post`, `posts`, `page`, `related`, `search`, `category`, `pagination`, `navigation`, `login` |
 
 Cara kerjanya: system menyiapkan locals bawaan -> memanggil `themes/controller/<view>.controller.js`
 sesuai nama view -> menggabungkan object yang dikembalikan controller ke locals -> render EJS
@@ -292,18 +299,38 @@ GET  /akun    -> system/middleware/session.middleware.js requireSessionUser (tam
 ```
 
 Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`, `sameSite=lax`,
-`secure` hanya saat `NODE_ENV=production`, umur 1 jam). `system/middleware/session.middleware.js`
+`secure` hanya saat `NODE_ENV=production`, umur `getSessionMaxAgeMs()` dari `.env`
+`SESSION_EXPIRES_HOURS` dalam jam, default 168 jam = 7 hari agar sama dengan `JWT_EXPIRES_IN=7d`).
+`system/middleware/session.middleware.js`
 menyalin `req.session.user` ke `res.locals.sessionUser`, sehingga `partials/navbar.ejs` bisa
 menampilkan nama user + tombol **Keluar** atau tautan **Masuk** tanpa mengubah controller.
 `server.js` juga mengisi `res.locals.login` (boolean: `true` bila `req.session.user` ada, `false`
 bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global.
 
 Halaman detail post (`themes/view/posts.ejs`) memuat **Quill 2.0.3** langsung dari CDN jsDelivr:
-CSS Snow di `<head>` dan JS core di `public/admin/js/footer.ejs` (keduanya versi dipin + SRI
-`integrity`), lalu `<script src="/admin/js/posts-editor.js">`. Footer itu di-include dari akhir
-`posts.ejs`. Editor hanya tampil di mode detail (`post` ada), diisi dari `post.content` di dalam
-`#quill-editor` (`mirrel-data-json`), dan toolbar diatur di `public/admin/js/posts-editor.js`.
-Tombol Simpan (juga shortcut `Ctrl+S` / `Cmd+S`) dan Muat memakai REST API CMS global
+CSS Snow + JS core (versi dipin + SRI `integrity`) dan `<script src="/admin/js/posts-editor.js">`
+ada di `system/view/admin/partials/quill-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya
+saat `login`.
+Isi `post.content` sesuai status login diatur oleh function global `asLogin(dataReturn)`
+(`system/helper/editor.js`, didaftarkan ke `global.asLogin` di `server.js` dan tersedia juga
+sebagai `context.asLogin`). Theme controller cukup membangun `dataReturn` berisi `post` asli
+lalu memanggil `return asLogin(dataReturn);`:
+- `login = true` -> `asLogin` mengembalikan salinan `dataReturn` dengan `post.content` diganti
+  markup widget Quill dari partial internal `system/view/admin/partials/quill-editor.ejs` (holder
+  `[data-mirrel-editor]` dengan `id` **unik + acak** `quill-editor-<postId>-<random>`, isi awal
+  `post.content` di-escape EJS). Karena yang diubah adalah locals `post`, hasilnya sama di halaman
+  HTML **dan** pada `?data=json`. Objek `post` asli tidak dimutasi.
+- `login = false` -> `asLogin` mengembalikan `dataReturn` apa adanya; `post.content` tetap konten
+  HTML asli dan halaman hanya menampilkan konten tanpa widget/aset Quill.
+- Partial gagal dirender -> `asLogin` mengembalikan `dataReturn` asli + log warning (tidak
+  melempar error).
+
+Partial aman di-include berulang untuk banyak post/editor dalam satu halaman. Toolbar diatur di
+`public/admin/js/posts-editor.js`, yang menginisialisasi semua holder dan mencocokkan tombol
+(`data-quill-action="save|reset"`) serta status (`data-quill-status`) per pembungkus
+`[data-mirrel-editor-widget]`; id lama `#quill-save`/`#quill-reset`/`#quill-status` tetap didukung
+untuk view satu editor. Tombol Simpan (juga shortcut `Ctrl+S` / `Cmd+S` untuk editor yang sedang
+aktif) dan Muat memakai REST API CMS global
 `PUT/GET /api/v1/cms/posts/:id` (butuh login admin/editor lewat `/login` atau Bearer token); HTML
 hasil editor (`getSemanticHTML()`) adalah format yang sama dengan kolom `post.content`. CSP
 dinonaktifkan di `server.js`, jadi CDN

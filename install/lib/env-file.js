@@ -24,6 +24,7 @@ const MANAGED_KEYS = [
   'JWT_EXPIRES_IN',
   'SESSION_SECRET',
   'SESSION_COOKIE_NAME',
+  'SESSION_EXPIRES_HOURS',
 ];
 
 const DEFAULT_VALUES = {
@@ -37,6 +38,7 @@ const DEFAULT_VALUES = {
   DB_POOL_LIMIT: '10',
   JWT_EXPIRES_IN: '7d',
   SESSION_COOKIE_NAME: 'mirrel9.sid',
+  SESSION_EXPIRES_HOURS: '168', // 7 days, keep aligned with JWT_EXPIRES_IN=7d
 };
 
 function parseEnvText(text) {
@@ -140,27 +142,27 @@ function writeEnvFile(values) {
     }
 
     if (key === 'DB_HOST') {
-      lines.push('# Koneksi database (MySQL / MariaDB) - ditulis oleh wizard /install');
+      lines.push('# Database connection (MySQL / MariaDB) - written by the /install wizard');
     }
 
     if (key === 'JWT_SECRET') {
-      lines.push('# Autentikasi JWT');
+      lines.push('# JWT authentication');
     }
 
     if (key === 'SESSION_SECRET') {
-      lines.push('# Session login website (express-session)');
+      lines.push('# Website login session (express-session)');
     }
 
     lines.push(`${key}=${formatEnvValue(merged[key])}`);
 
-    if (key === 'NODE_ENV' || key === 'DB_POOL_LIMIT' || key === 'JWT_EXPIRES_IN' || key === 'SESSION_COOKIE_NAME') {
+    if (key === 'NODE_ENV' || key === 'DB_POOL_LIMIT' || key === 'JWT_EXPIRES_IN' || key === 'SESSION_EXPIRES_HOURS') {
       lines.push('');
     }
   });
 
   const extraKeys = Object.keys(merged).filter((key) => !MANAGED_KEYS.includes(key));
   if (extraKeys.length) {
-    lines.push('# Variabel tambahan');
+    lines.push('# Additional variables');
     extraKeys.forEach((key) => lines.push(`${key}=${formatEnvValue(merged[key])}`));
   }
 
