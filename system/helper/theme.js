@@ -193,8 +193,10 @@ function buildThemeContext(req, res) {
     // Array widget aktif berdasarkan category `WHERE category = ?`
     // (auto-insert widget default bila category belum ada).
     widgets: widgetsHelper,
-    // Data return sesuai status login: login true -> post.content diganti widget
-    // Quill, login false -> data asli. Global: `return asLogin(dataReturn)`.
+    // Data return sesuai status login: login true -> `post.content` diganti
+    // widget Quill full, login false -> data asli. `title`/`h1`..`h6` dirender
+    // sebagai inline contenteditable oleh theme view.
+    // Global: `return asLogin(dataReturn)`.
     asLogin: editorHelper.asLogin,
     models: {
       label: require('../model/label.model'),

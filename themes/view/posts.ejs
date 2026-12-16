@@ -9,7 +9,7 @@
 
   <%
     // `posts.ejs` serves two modes from ONE locals shape (`postViewLocals` in
-    // controller/web/post.controller.js): list (`/post`) and detail
+    // controller/web/web.controller.js): list (`/post`) and detail
     // (`/post/:slug`, `/<pageSlug>/<postSlug>`). Detail mode is marked by the
     // `post` local; every other key is always sent (null/[]/'') so it can be
     // used directly: post, posts, page, related, search, category, pagination.
@@ -28,8 +28,17 @@
       <section class="page-head">
         <div class="container">
           <a class="back-link" href="/post">&larr; Semua post</a>
-          <h1><%= post.h1 || post.title %></h1>
-          <p><%= post.title %></p>
+          <% if (login) { %>
+            <h1>Mode edit post</h1>
+            <p>
+              Field <code>title</code> dan <code>h1</code>-<code>h6</code> bisa diedit langsung di halaman
+              (klik teksnya); field <code>content</code> memakai editor Quill toolbar lengkap. Tekan
+              <kbd>Ctrl+S</kbd> saat kursor berada di field untuk menyimpan field tersebut.
+            </p>
+          <% } else { %>
+            <h1><%- post.h1 || post.title %></h1>
+            <% if (post.title) { %><p><%- post.title %></p><% } %>
+          <% } %>
         </div>
       </section>
 
@@ -48,11 +57,53 @@
             </div>
 
             <% if (post.img) { %>
-              <img class="post-detail-thumb" src="<%= post.img %>" alt="<%= post.title %>">
+              <img class="post-detail-thumb" src="<%= post.img %>" alt="<%= login ? 'Gambar post' : plainText(post.title) %>">
             <% } %>
 
-            <%# post.content is processed by the theme controller: when login = true it
-                contains Quill widget markup (unique + random holder); for guests it is the original content. %>
+            <%# asLogin renders the editor widgets automatically when login = true:
+                post.content -> full-toolbar Quill widget (quill-editor.ejs), post.title and
+                post.h1..h6 -> inline contenteditable widget (contenteditable.ejs). Guests get
+                the original sanitized field values. The view only prints the fields. %>
+           
+            <div class="post-detail-editors mb-3">
+             <div class="post-field border-bottom">
+                  <small class="post-field-label">TITLE</small>
+                  <div> <%- post.title %></div>
+                </div>
+
+
+                <div class="post-field border-bottom">
+                  <small class="post-field-label">H1</small>
+                  <h1> <%- post.h1 %></h1>
+                </div>
+
+                 <div class="post-field border-bottom">
+                  <small class="post-field-label">H2</small>
+                  <h2> <%- post.h2 %></h2>
+                </div>
+
+                 <div class="post-field border-bottom">
+                  <small class="post-field-label">H3</small>
+                  <h3> <%- post.h3 %></h3>
+                </div>
+
+                 <div class="post-field border-bottom">
+                  <small class="post-field-label">H4</small>
+                  <h4> <%- post.h4 %></h4>
+                </div>
+
+                 <div class="post-field border-bottom">
+                  <small class="post-field-label">H5</small>
+                  <h5> <%- post.h5 %></h5>
+                </div>
+
+                 <div class="post-field border-bottom">
+                  <small class="post-field-label">H6</small>
+                  <h6> <%- post.h6 %></h6>
+                </div> 
+           
+            </div>
+
             <div class="post-detail-content">
               <%- post.content %>
             </div>
@@ -73,7 +124,7 @@
                       <%= formatDate(item.publishedDate) %>
                     </p>
                     <h3>
-                      <a href="<%= postHref(item) %>"><%= item.title %></a>
+                      <a href="<%= postHref(item) %>"><%- item.title %></a>
                     </h3>
                     <p><%= truncate(plainText(item.content), 150) %></p>
                     <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
@@ -133,7 +184,7 @@
                     <%= formatDate(item.publishedDate) %>
                   </p>
                   <h3>
-                    <a href="<%= postHref(item) %>"><%= item.title %></a>
+                    <a href="<%= postHref(item) %>"><%- item.title %></a>
                   </h3>
                   <p><%= truncate(plainText(item.content), 150) %></p>
                   <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
@@ -170,7 +221,7 @@
 
   <%- include('partials/footer') %>
 
-  <%# Quill assets are only needed when logged in (post.content contains the editor widget). %>
+  <%# Quill assets are only needed when logged in (asLogin wraps post.content in the full Quill widget). %>
   <% if (typeof login !== 'undefined' && login) { %>
     <%- include('./../../system/view/admin/partials/quill-footer') %>
   <% } %>

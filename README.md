@@ -74,7 +74,8 @@ server/
 │   │   └── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
 │   └── view/
 │       └── admin/partials/  # Partial internal (jangan diedit user)
-│           ├── quill-editor.ejs  # Widget Quill (dirender asLogin)
+│           ├── quill-editor.ejs  # Widget Quill toolbar lengkap (post.content, dirender asLogin)
+│           ├── contenteditable.ejs # Widget inline contenteditable (title + h1..h6, dirender asLogin)
 │           ├── quill-footer.ejs  # Aset CDN Quill + init (di-include dari theme view)
 │           └── README.md         # Penjelasan isi folder partial internal
 ├── themes/
@@ -91,13 +92,15 @@ server/
 │       └── error/404.ejs,500.ejs # Halaman error
 └── public/
     ├── admin/js/posts-editor.js # Init Quill untuk halaman post
+    ├── admin/styles/quill-editor-custom.css # CSS widget Quill (.editor-widget, .editor-shell, dst)
     ├── assets/style.css      # Styling seluruh halaman
     ├── upload/               # File upload (contoh: photo.jpg)
     └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
 ```
 
-Tag CDN Quill (CSS Snow + JS core + SRI) dan `<script src="/admin/js/posts-editor.js"></script>`
-ada di `system/view/admin/partials/quill-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
+Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/admin/styles/quill-editor-custom.css`,
+dan `<script src="/admin/js/posts-editor.js"></script>` ada di
+`system/view/admin/partials/quill-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
 lewat `<%- include('./../../system/view/admin/partials/quill-footer') %>` hanya saat `login = true`
 (tamu tidak memuat aset Quill). Semua partial di `system/view/admin/partials/` adalah file internal
 system (jangan diedit/dipindah oleh user); lihat `system/view/admin/partials/README.md` untuk
@@ -178,7 +181,7 @@ Akun demo hasil `npm run db:setup`:
 
 | URL | View | Keterangan |
 | --- | --- | --- |
-| `GET /` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman dengan `pages.landingPage = 1` beserta post miliknya via `system/controller/web/page.controller.js` (`landing` -> `renderPage`); fallback `themes/view/home.ejs` bila belum ada landing page; `?data=json` mengembalikan locals sebagai JSON |
+| `GET /` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman dengan `pages.landingPage = 1` beserta post miliknya via `system/controller/web/web.controller.js` (`landing` -> `renderPage`); fallback `themes/view/home.ejs` bila belum ada landing page; `?data=json` mengembalikan locals sebagai JSON |
 | `GET /:pageSlug` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman navigator dari `pages.slug` (`/berita`, `/tentang-kami`) + post milik halaman; `?data=json` mengembalikan locals sebagai JSON |
 | `GET /:pageSlug/:postSlug` | `themes/view/posts.ejs` | Detail post di dalam halaman, mis. `/berita/panduan-cepat-rest-api-dengan-jwt`; post wajib milik halaman tersebut |
 | `GET /post` | `themes/view/posts.ejs` | Daftar semua post, pencarian (`?search=`), pagination (`?page=`) |
@@ -193,7 +196,7 @@ Akun demo hasil `npm run db:setup`:
 Menu website dibangun dari tabel `pages` (`status = 1`, `presence = 1`) oleh
 `system/middleware/navigation.middleware.js`; halaman `landingPage = 1` dilewati karena brand sudah
 mengarah ke `/`. Middleware menyimpan baris flat di `res.locals.navigationRows` dan tree-nya di
-`res.locals.navigation`, lalu `page.controller.renderPage` mengirim `navigation` (tree) bersama
+`res.locals.navigation`, lalu `web.controller.renderPage` mengirim `navigation` (tree) bersama
 `page`, `posts`, `breadcrumb`, `children`, dan `pagination` dalam **satu objek locals** — view
 cukup membaca locals tersebut dan tidak query/ambil data dari tempat lain. Karena middleware sudah
 mengambil barisnya, halaman `pages` tidak melakukan query `pages` kedua. Jika database belum siap,
@@ -202,7 +205,7 @@ halaman welcome tetap tampil dan menampilkan panduan `npm run db:setup`.
 Template halaman mengikuti kolom `pages.themes`: `home` memakai `themes/view/home.ejs`, nilai lain
 memakai `themes/view/<themes>.ejs`, sedangkan nilai kosong, `default`, atau tema yang filenya tidak ada
 memakai `themes/view/pages.ejs` sebagai template default halaman. Landing page `/` mengikuti aturan yang
-sama karena dirender lewat `system/controller/web/page.controller.js` (`renderPage`). Resolusi tema ada
+sama karena dirender lewat `system/controller/web/web.controller.js` (`renderPage`). Resolusi tema ada
 di `system/helper/theme.js`; nama tema dibatasi huruf/angka/`-`/`_` sehingga tidak bisa menunjuk file di
 luar folder `themes/view/`.
 
@@ -308,33 +311,50 @@ menampilkan nama user + tombol **Keluar** atau tautan **Masuk** tanpa mengubah c
 bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global.
 
 Halaman detail post (`themes/view/posts.ejs`) memuat **Quill 2.0.3** langsung dari CDN jsDelivr:
-CSS Snow + JS core (versi dipin + SRI `integrity`) dan `<script src="/admin/js/posts-editor.js">`
-ada di `system/view/admin/partials/quill-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya
-saat `login`.
-Isi `post.content` sesuai status login diatur oleh function global `asLogin(dataReturn)`
+CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
+`/admin/styles/quill-editor-custom.css` (gaya class `.editor-widget`, `.editor-shell`,
+`.editor-actions`, `.editor-status`, `.editor-output` milik `quill-editor.ejs` serta
+`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`)
+dan `<script src="/admin/js/posts-editor.js">` ada di
+`system/view/admin/partials/quill-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya saat
+`login`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
+fallback), jadi gaya editor sama di semua tema tanpa perlu menyalin rules-nya ke `style.css`.
+Field post yang menjadi editor diatur oleh function global `asLogin(dataReturn)`
 (`system/helper/editor.js`, didaftarkan ke `global.asLogin` di `server.js` dan tersedia juga
 sebagai `context.asLogin`). Theme controller cukup membangun `dataReturn` berisi `post` asli
-lalu memanggil `return asLogin(dataReturn);`:
-- `login = true` -> `asLogin` mengembalikan salinan `dataReturn` dengan `post.content` diganti
-  markup widget Quill dari partial internal `system/view/admin/partials/quill-editor.ejs` (holder
-  `[data-mirrel-editor]` dengan `id` **unik + acak** `quill-editor-<postId>-<random>`, isi awal
-  `post.content` di-escape EJS). Karena yang diubah adalah locals `post`, hasilnya sama di halaman
-  HTML **dan** pada `?data=json`. Objek `post` asli tidak dimutasi.
-- `login = false` -> `asLogin` mengembalikan `dataReturn` apa adanya; `post.content` tetap konten
-  HTML asli dan halaman hanya menampilkan konten tanpa widget/aset Quill.
+lalu memanggil `return asLogin(dataReturn);` (tanpa opsi variant):
+- `login = true` -> `asLogin` mengembalikan salinan `dataReturn` dengan semua field editor
+  diganti markup widget internal: `post.content` memakai widget Quill ber-toolbar lengkap
+  (`id` **unik + acak** `quill-editor-<postId>-<field>-<random>`, partial internal
+  `system/view/admin/partials/quill-editor.ejs`, isi awal kolom di-escape EJS), sedangkan
+  `post.title` dan `post.h1`..`post.h6` memakai widget inline `contenteditable`
+  (`id` unik + acak `contenteditable-<postId>-<field>-<random>`, partial internal
+  `system/view/admin/partials/contenteditable.ejs`, pembungkus
+  `[data-mirrel-contenteditable-widget]`, `[data-inline-status]`, `mirrel-data-json="{id, table,
+  field}"`, tanpa Quill simple). View hanya mencetak `<%- post[field] %>`. Karena yang diubah
+  adalah locals `post`, hasilnya sama di halaman HTML **dan** pada `?data=json`. Objek `post`
+  asli tidak dimutasi.
+- `login = false` -> `asLogin` mengembalikan `dataReturn` apa adanya; field `post` tetap nilai
+  asli dan halaman hanya menampilkan konten tanpa widget/aset Quill. Field `title` dan
+  `h1`..`h6` berisi HTML tersanitasi (`cleanHtml`) sehingga view merendernya dengan `<%- %>`;
+  saat guest tidak ada atribut `contenteditable`/`mirrel-data-json`.
 - Partial gagal dirender -> `asLogin` mengembalikan `dataReturn` asli + log warning (tidak
   melempar error).
 
-Partial aman di-include berulang untuk banyak post/editor dalam satu halaman. Toolbar diatur di
-`public/admin/js/posts-editor.js`, yang menginisialisasi semua holder dan mencocokkan tombol
-(`data-quill-action="save|reset"`) serta status (`data-quill-status`) per pembungkus
-`[data-mirrel-editor-widget]`; id lama `#quill-save`/`#quill-reset`/`#quill-status` tetap didukung
-untuk view satu editor. Tombol Simpan (juga shortcut `Ctrl+S` / `Cmd+S` untuk editor yang sedang
-aktif) dan Muat memakai REST API CMS global
-`PUT/GET /api/v1/cms/posts/:id` (butuh login admin/editor lewat `/login` atau Bearer token); HTML
-hasil editor (`getSemanticHTML()`) adalah format yang sama dengan kolom `post.content`. CSP
-dinonaktifkan di `server.js`, jadi CDN
-eksternal tidak perlu allowlist.
+Partial aman di-include berulang untuk banyak post/editor dalam satu halaman. Semua editor
+Quill memakai `TOOLBAR_FULL` di `public/admin/js/posts-editor.js`; placeholder dibaca dari
+`data-quill-placeholder` (`Tulis content...`). Script ini menginisialisasi semua holder
+`[data-mirrel-editor]` dan semua field inline `[data-mirrel-contenteditable]` (plus fallback
+`[contenteditable="true"][mirrel-data-json]`).
+Untuk Quill, tombol (`data-quill-action="save|reset"`) serta status (`data-quill-status`)
+dicocokkan per pembungkus `[data-mirrel-editor-widget]`; id lama
+`#quill-save`/`#quill-reset`/`#quill-status` tetap didukung untuk view satu editor. Tiap editor
+membawa `mirrel-data-json="{id, table, field}"`, jadi tombol Simpan atau shortcut
+`Ctrl+S` / `Cmd+S` untuk field yang sedang aktif (Quill maupun inline) menyimpan kolom `field`
+masing-masing lewat REST API CMS global `PUT/GET /api/v1/cms/posts/:id` (body `{ field, content }`;
+butuh login admin/editor lewat `/login` atau Bearer token); HTML hasil editor
+(`getSemanticHTML()`) adalah format yang sama dengan kolom `post.content`. CSP dinonaktifkan di
+`server.js`, jadi CDN eksternal tidak perlu allowlist.
 
 | Catatan penting | Keterangan |
 | --- | --- |
@@ -367,9 +387,9 @@ Base URL: `/api/v1`
 | POST | `/posts` | admin / editor | Membuat post |
 | PUT | `/posts/:id` | admin / editor | Memperbarui post (parsial) |
 | DELETE | `/posts/:id` | admin / editor | Menghapus post |
-| GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) |
+| GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) beserta kolom editornya (`fields`) |
 | GET | `/cms/:table/:id` | admin / editor | Ambil satu record CMS untuk editor HTML |
-| PUT | `/cms/:table/:id` | admin / editor | Update kolom `content` saja (HTML dibersihkan `cleanHtml()`); body `{ "content": "..." }` |
+| PUT | `/cms/:table/:id` | admin / editor | Update satu kolom editor (HTML dibersihkan `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` default `content`) |
 
 Catatan: endpoint `/articles` sudah **dihapus**; seluruh konten dikelola lewat `/posts`.
 
@@ -388,7 +408,7 @@ Catatan post (`post`): pengunjung hanya melihat post dengan `status=1`. User den
 semua dan boleh memakai `?status=0|1|all`, `?pagesId=<id halaman>`, `?usersGroupId=<id grup>`,
 `?category=<kategori>`, serta `?search=` (mencari `title` dan `slug`). Kolom `slug` dibuat otomatis
 dari `title` (`Judul Post` -> `judul-post`, duplikat menjadi `judul-post-2`) dan wajib unik. Urutan
-daftar: `sorting` ASC lalu `publishedDate` terbaru. Kolom `h1`-`h5`, `img`, dan `content` disimpan
+daftar: `sorting` ASC lalu `publishedDate` terbaru. Kolom `h1`-`h6`, `img`, dan `content` disimpan
 sebagai teks/HTML (HTML dibersihkan dengan `sanitize-html`), sedangkan `publishedDate` menerima
 ISO 8601 (`2026-01-31T10:00:00Z`) atau format MySQL (`2026-01-31 10:00:00`). `pagesId` yang tidak
 ada ditolak dengan `422`; `pagesId = 0` berarti post belum menempel ke halaman mana pun.
@@ -397,13 +417,15 @@ Endpoint `/pages/:id/posts` memaksa filter `pagesId` dari parameter sehingga isi
 milik halaman tersebut. Pengunjung juga menerima `404` bila halamannya tidak aktif/tidak tampil.
 
 Catatan CMS editor (`/cms`): endpoint global untuk editor HTML di halaman web. Tabel yang didukung:
-`post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` hanya
-mengubah kolom `content` (string kosong diperbolehkan, HTML dibersihkan `cleanHtml()`); tabel
-`post`/`widget` ikut memperbarui `updateBy`/`updateDate`. Akses `admin`/`editor`: selain
+`post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` mengubah
+satu kolom editor sesuai body `field` (default `content`; string kosong diperbolehkan, HTML
+dibersihkan `cleanHtml()`): tabel `post` menerima `content`, `title`, `h1`..`h6`; tabel
+`widget`/`label` hanya `content`. Field yang tidak didukung untuk tabel tersebut ditolak `422`.
+Tabel `post`/`widget` ikut memperbarui `updateBy`/`updateDate`. Akses `admin`/`editor`: selain
 `Authorization: Bearer <token>`, endpoint ini menerima **session cookie** hasil `POST /login`
 (middleware `authenticateSessionOrToken`), sehingga tombol **Simpan** pada editor Quill di
-`themes/view/posts.ejs` bisa menyimpan tanpa menaruh JWT di browser. Tabel/ID yang tidak valid
-menghasilkan `422`/`404`; tanpa login `401`; role lain `403`.
+`themes/view/posts.ejs` bisa menyimpan tanpa menaruh JWT di browser. Tabel/ID/field yang tidak
+valid menghasilkan `422`/`404`; tanpa login `401`; role lain `403`.
 
 ### Format response
 
@@ -454,7 +476,7 @@ curl "http://localhost:3000/api/v1/pages/1/posts?limit=20"
 1. Tambah tabel di `system/database/schema.sql` (dan seed di `system/database/setup.js` bila perlu).
 2. Buat model di `system/model/` yang memakai `db.query()`.
 3. Buat controller API di `system/controller/api/`; untuk halaman web, controller bawaan system
-   hanya `page.controller.js` dan `post.controller.js` (variable custom halaman ditaruh di
+   hanya `web.controller.js` dan `auth.controller.js` (variable custom halaman ditaruh di
    `themes/controller/<nama view>.controller.js`, bukan controller baru di dalam `system/`).
 4. Daftarkan route baru di `system/router/api/` atau `system/router/web/`.
 5. Buat view EJS di `themes/view/` dan gunakan partials yang sudah ada.

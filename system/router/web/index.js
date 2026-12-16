@@ -1,41 +1,39 @@
 const express = require('express');
-const postController = require('../../controller/web/post.controller');
-const pageController = require('../../controller/web/page.controller');
+const webController = require('../../controller/web/web.controller');
 const authRouter = require('./auth.router');
 const { loadNavigation } = require('../../middleware/navigation.middleware');
 const { loadSessionUser } = require('../../middleware/session.middleware');
 
 const router = express.Router();
 
-// Status login website (req.session.user -> res.locals.sessionUser) untuk semua view
+// Website login state (req.session.user -> res.locals.sessionUser) for every view
 router.use(loadSessionUser);
 
-// Menu navigasi (tabel pages) tersedia di semua view website
+// Navigation menu (table pages) available in every website view
 router.use(loadNavigation);
 
-// Autentikasi website berbasis session: /login, /logout, /akun
-// Wajib didaftarkan sebelum catch-all /:pageSlug agar "login" tidak dicari sebagai slug halaman.
+// Website session authentication: /login, /logout, /akun
+// Must be mounted before the catch-all /:pageSlug so "login" is not resolved as a page slug.
 router.use('/', authRouter);
 
-// Halaman utama -> pages where landingPage = 1 (fallback: view/home.ejs)
-router.get('/', pageController.landing);
+// Landing page -> pages where landingPage = 1 (fallback: view/home.ejs)
+router.get('/', webController.landing);
 
-// Konten: daftar & detail post (tabel post) - URL lama/umum, tetap dipertahankan
-router.get('/post', postController.list);
-router.get('/post/:slug', postController.detail);
+// Content: post list & detail (table post) - legacy/general URL, kept for compatibility
+router.get('/post', webController.postList);
+router.get('/post/:slug', webController.postDetail);
 
- 
-// URL lama halaman navigator: /p/<url> -> redirect permanen ke /<slug>
-router.get(/^\/p\/.+$/, pageController.legacy);
+// Legacy navigator page URL: /p/<url> -> permanent redirect to /<slug>
+router.get(/^\/p\/.+$/, webController.legacy);
 
-// Konten per halaman: /<pageSlug>/<postSlug>
-// contoh: /berita/panduan-cepat-rest-api-dengan-jwt
-router.get('/:pageSlug/:postSlug', postController.detailByPage);
+// Content per page: /<pageSlug>/<postSlug>
+// example: /berita/panduan-cepat-rest-api-dengan-jwt
+router.get('/:pageSlug/:postSlug', webController.postDetailByPage);
 
-// Halaman navigator: /<slug> (pages where slug = ...)
-// contoh: /berita, /tentang-kami. Didaftarkan paling akhir karena menangkap
-// satu segmen apa pun; slug "post", "artikel", "p", "login", "logout", dan
-// "akun" sudah dipakai route di atas sehingga tidak boleh jadi slug halaman.
-router.get('/:pageSlug', pageController.detail);
+// Navigator page: /<slug> (pages where slug = ...)
+// example: /berita, /tentang-kami. Registered last because it catches any
+// single segment; the slugs "post", "artikel", "p", "login", "logout" and
+// "akun" are already used by the routes above and must not become page slugs.
+router.get('/:pageSlug', webController.pageDetail);
 
 module.exports = router;

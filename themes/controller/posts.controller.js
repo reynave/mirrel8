@@ -29,13 +29,16 @@
  *
  * The returned object is merged into locals (it may override built-in values).
  *
- * Detail content (`post.content`) depends on the login state. `dataReturn` keeps
- * the original `post`; the global `asLogin(dataReturn)` function then parses
- * `login`:
+ * Post editor fields depend on the login state. `dataReturn` keeps the original
+ * `post`; the global `asLogin(dataReturn)` function then parses `login` (source:
+ * `system/helper/editor.js`, registered as `global.asLogin` in `server.js:21`;
+ * see `themes/controller/README.md`):
  * - login = true  -> returns `dataReturn` with `post.content` replaced by the
- *   Quill widget markup (`system/view/admin/partials/quill-editor.ejs`, unique +
- *   random id) so the editor renders on the HTML page AND in `?data=json`.
- * - login = false -> returns `dataReturn` as-is (`post.content` stays original).
+ *   full Quill widget markup (`quill-editor.ejs`) and `post.title` + `post.h1`..
+ *   `post.h6` replaced by inline contenteditable widget markup
+ *   (`contenteditable.ejs`), so every editor renders on the HTML page AND in
+ *   `?data=json`. `themes/view/posts.ejs` only prints `post[field]`.
+ * - login = false -> returns `dataReturn` as-is (original field values).
  */
 module.exports = async function postsController(locals, context) {
   const {
@@ -62,8 +65,8 @@ module.exports = async function postsController(locals, context) {
   const dataReturn = {
     // Built-in variables used by themes/view/posts.ejs
     title,
-    // Keep the original post here; the global asLogin(dataReturn) replaces
-    // `post.content` with the Quill widget only when `login` is true.
+    // Keep the original post here; the global asLogin(dataReturn) replaces the
+    // editor fields with internal widget markup only when `login` is true.
     post,
     posts,
     page,

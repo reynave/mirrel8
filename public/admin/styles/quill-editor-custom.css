@@ -1,0 +1,155 @@
+/*
+  Styling for the internal editor widget markup:
+  1. Quill widget (`system/view/admin/partials/quill-editor.ejs`):
+     .editor-widget, .editor-shell, .editor-actions, .editor-status, .editor-output
+     plus the Quill Snow overrides inside .editor-shell.
+  2. Inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`):
+     .post-inline-widget, .post-inline-editor, .post-inline-status.
+
+  Loaded automatically by `system/view/admin/partials/quill-footer.ejs` (right after
+  `quill.snow.css`) so every theme gets the same editor look without copying CSS into
+  `public/assets/style.css`. Only loaded when login = true.
+
+  Colours/radii come from the theme `:root` variables in `/assets/style.css`
+  (--surface, --border, --text-muted, --surface-muted, --primary, --success,
+  --danger, --radius, --radius-sm, --shadow-sm). The fallback values keep the widget
+  readable if a theme drops them.
+*/
+
+/* ---------- Quill editor widget (quill-editor.ejs) ---------- */
+.editor-widget + .editor-widget {
+  margin-top: 28px;
+}
+
+.editor-shell {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dfe3ef);
+  border-radius: var(--radius, 16px);
+  box-shadow: var(--shadow-sm, 0 6px 18px rgba(16, 24, 40, 0.06));
+  overflow: hidden;
+}
+
+.editor-shell .ql-toolbar.ql-snow {
+  border: 0;
+  border-bottom: 1px solid var(--border, #dfe3ef);
+  padding: 10px 14px;
+}
+
+.editor-shell .ql-container.ql-snow {
+  border: 0;
+  font-family: inherit;
+  font-size: 1rem;
+}
+
+.editor-shell .ql-editor {
+  min-height: 280px;
+  padding: 18px 20px;
+  line-height: 1.65;
+}
+
+.editor-shell .ql-editor.ql-blank::before {
+  color: var(--text-muted, #5b647a);
+  font-style: normal;
+}
+
+.editor-shell .ql-editor h2,
+.editor-shell .ql-editor h3 {
+  margin-top: 1.2em;
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.editor-status {
+  font-size: 0.9rem;
+}
+
+/* Optional debug/output box ([data-quill-output]) written by /admin/js/posts-editor.js */
+.editor-output {
+  margin: 16px 0 0;
+  padding: 16px;
+  background: var(--surface-muted, #eef1f9);
+  border: 1px solid var(--border, #dfe3ef);
+  border-radius: var(--radius-sm, 10px);
+  color: var(--text-muted, #5b647a);
+  font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.editor-output:empty {
+  display: none;
+}
+
+/* ---------- Inline contenteditable widget (contenteditable.ejs) ---------- */
+.post-inline-widget {
+  display: inline;
+}
+
+.post-inline-editor {
+  display: block;
+  min-width: 2ch;
+  padding: 2px 8px;
+  margin: -2px -8px;
+  border-radius: 6px;
+  outline: 1px dashed transparent;
+  cursor: text;
+  transition: background 0.15s ease, outline-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.post-inline-editor:hover {
+  background: var(--surface-muted, #eef1f9);
+  outline-color: var(--border, #dfe3ef);
+}
+
+.post-inline-editor:focus {
+  background: var(--surface, #ffffff);
+  outline: 2px solid var(--primary, #4f46e5);
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
+}
+
+.post-inline-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted, #5b647a);
+  font-weight: 400;
+  pointer-events: none;
+}
+
+.post-inline-editor p {
+  display: inline;
+  margin: 0;
+}
+
+.post-inline-editor[data-save-state="saving"] {
+  opacity: 0.65;
+}
+
+.post-inline-editor[data-save-state="saved"] {
+  outline-color: var(--success, #16a34a);
+}
+
+.post-inline-editor[data-save-state="error"] {
+  outline-color: var(--danger, #dc2626);
+}
+
+.post-inline-status {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.82rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.post-inline-status:empty {
+  display: none;
+}
+

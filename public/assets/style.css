@@ -644,6 +644,22 @@ table.endpoints code {
   overflow-x: auto;
 }
 
+/* Edit mode (login = true): one block per post editor field. */
+.post-detail-editors {
+  display: grid;
+  gap: 28px;
+}
+
+.post-field-label {
+  display: block;
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 .back-link {
   display: inline-flex;
   gap: 8px;
@@ -912,79 +928,10 @@ table.endpoints code {
   color: var(--text);
 }
 
-/* ---------- Quill editor (themes/view/posts.ejs) ---------- */
-.editor-widget + .editor-widget {
-  margin-top: 28px;
-}
-
-.editor-shell {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-
-.editor-shell .ql-toolbar.ql-snow {
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  padding: 10px 14px;
-
-}
-
-.editor-shell .ql-container.ql-snow {
-  border: 0;
-  font-family: inherit;
-  font-size: 1rem;
-}
-
-.editor-shell .ql-editor {
-  min-height: 280px;
-  padding: 18px 20px;
-  line-height: 1.65;
-}
-
-.editor-shell .ql-editor.ql-blank::before {
-  color: var(--text-muted);
-  font-style: normal;
-}
-
-.editor-shell .ql-editor h2,
-.editor-shell .ql-editor h3 {
-  margin-top: 1.2em;
-}
-
-.editor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.editor-status {
-  font-size: 0.9rem;
-}
-
-.editor-output {
-  margin: 16px 0 0;
-  padding: 16px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
-  font-size: 0.82rem;
-  line-height: 1.5;
-  max-height: 280px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.editor-output:empty {
-  display: none;
-}
+/* ---------- Quill editor widget styles moved to /admin/styles/quill-editor-custom.css ---------- */
+/* (.editor-widget, .editor-shell, .editor-actions, .editor-status, .editor-output)
+   That file is linked by system/view/admin/partials/quill-footer.ejs, so the widget
+   is styled the same in every theme. Do not duplicate the rules here. */
 
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {

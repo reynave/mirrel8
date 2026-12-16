@@ -15,11 +15,19 @@ Every CDN tag uses a pinned version + SRI `integrity` sha384 + `crossorigin="ano
 system partial (`system/view/admin/partials/`, do not edit it from a theme). CSP is disabled in
 `server.js` (`contentSecurityPolicy: false`) so external CDNs can be used freely.
 The browser init lives in `public/admin/js/posts-editor.js`: each `[data-mirrel-editor]` holder
-(rendered by `system/view/admin/partials/quill-editor.ejs`, unique random `id`) carries the initial
-content (`post.content`, escaped by EJS), and the toolbar is configured in the `modules.toolbar`
-option. The script initialises every holder on the page and finds its buttons/status inside the
-same `[data-mirrel-editor-widget]` wrapper.
-UMD global name: `Quill`.
+(rendered by `system/view/admin/partials/quill-editor.ejs` for `post.content`; unique/random `id`
+`quill-editor-<postId>-<field>-<random>`) carries the initial value of its `field` column (escaped
+by EJS) and `mirrel-data-json="{id, table, field}"`, and uses `TOOLBAR_FULL` in the
+`modules.toolbar` option. `post.title` and `post.h1`..`post.h6` do not use Quill:
+`asLogin` renders them with `system/view/admin/partials/contenteditable.ejs` as inline
+`contenteditable` widgets (`[data-mirrel-contenteditable]` inside
+`[data-mirrel-contenteditable-widget]`, unique/random `id`
+`contenteditable-<postId>-<field>-<random>`, `mirrel-data-json`, `[data-inline-status]`), and
+`posts-editor.js` saves the focused inline field with Ctrl+S via `PUT /api/v1/cms/posts/:id` body
+`{ field, content }` (no `TOOLBAR_SIMPLE`/`resolveToolbar`). For Quill, the script initialises
+every holder on the page and finds its buttons/status inside the same
+`[data-mirrel-editor-widget]` wrapper; Save writes the `field` column through the same CMS
+endpoint. UMD global name: `Quill`.
 
 There is no locally vendored copy at the moment. To drop the CDN, download
 `quill.js` and `quill.snow.css` into `public/assets/vendor/quill/`, then change the URLs in
@@ -32,7 +40,8 @@ Runtime notes:
 
 * Quill 2.0.3 uses the Snow theme; the Snow CSS must be loaded for the toolbar and editor area to render correctly.
 * The editor stores semantic HTML (`quill.getSemanticHTML()`), the same format as the
-  `post.content` column, and it passes `cleanHtml()` (`system/helper/sanitize.js`).
+  `post.content` column (or whichever `title`/`h1`..`h6` column the widget edits), and it passes
+  `cleanHtml()` (`system/helper/sanitize.js`).
 * The image button handler uses `http(s)://` URLs (not base64 data URLs) so the URL is not stripped
   by `cleanHtml()` when the content is saved through the API.
 * CSP is disabled in `server.js`, so there is no allowlist to maintain when loading

@@ -16,8 +16,9 @@ const { cleanText } = require('./system/helper/sanitize');
 const { pageHref, postHref } = require('./system/helper/navigation');
 const { asLogin } = require('./system/helper/editor');
 
-// Global function for theme controllers: parses `dataReturn` and swaps
-// `post.content` with the Quill widget markup only when `login` is true.
+// Global function for theme controllers: parses `dataReturn` and swaps the post
+// editor fields (`content` -> Quill widget; `title`, `h1`..`h6` -> inline
+// contenteditable widget) with internal partial markup only when `login` is true.
 global.asLogin = asLogin;
 
 const app = express();

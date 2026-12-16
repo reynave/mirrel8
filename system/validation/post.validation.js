@@ -64,6 +64,7 @@ const optionalFieldRules = [
   body('h3').optional().isString().withMessage('h3 harus berupa teks'),
   body('h4').optional().isString().withMessage('h4 harus berupa teks'),
   body('h5').optional().isString().withMessage('h5 harus berupa teks'),
+  body('h6').optional().isString().withMessage('h6 harus berupa teks'),
   body('img').optional().isString().withMessage('img harus berupa teks'),
   body('content').optional().isString().withMessage('content harus berupa teks'),
 ];

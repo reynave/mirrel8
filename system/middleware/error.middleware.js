@@ -5,7 +5,7 @@ const { wantsJsonData } = require('../helper/request');
 const DB_UNAVAILABLE_CODES = ['ECONNREFUSED', 'PROTOCOL_CONNECTION_LOST', 'ER_ACCESS_DENIED_ERROR', 'ER_BAD_DB_ERROR'];
 
 function wantsJson(req) {
-  // `/api/*`, request XHR, atau halaman web dengan `?data=json` (lihat page.controller).
+  // `/api/*`, XHR requests, or website pages with `?data=json` (see web.controller).
   return req.path.startsWith('/api') || req.xhr === true || wantsJsonData(req);
 }
 

@@ -10,6 +10,8 @@ All paths in this document are relative to the `server/` folder (e.g. `themes/vi
 
 Related documents:
 - `README.md` - general user guide (preparation, API, website pages).
+- `themes/view/README.md` - quick concept of theme views: files, locals inheritance (`web.controller.js` -> `themes/controller/*.js` -> `*.ejs`), `asLogin`, `?data=json`.
+- `themes/controller/README.md` - theme controller contract (`locals`, `context`), `asLogin` source (`system/helper/editor.js` + `server.js:21`).
 - `AI-AGENT/folder.md` - folder edit rules and theme controller summary.
 - `AI-AGENT/agent-server.md` - core `system/` code handbook (full schema, API, conventions).
 - `AI-AGENT/vendor.md` - vendor/Quill asset notes.
@@ -39,8 +41,8 @@ Existing examples in the repo: `themes/view/about.ejs` + `themes/controller/abou
 1. **Do not edit `system/**` or `server.js`.** All page customization lives in `themes/view/**`,
    `themes/controller/**`, `public/**`, and database data.
 2. **Do not create new web controllers in `system/controller/web/`.** The built-in system controllers
-   are only `page.controller.js` (`/` + `/<slug>` + legacy `/p/<url>`) and `post.controller.js`
-   (`/post`, `/post/:slug`, `/<pageSlug>/<postSlug>`), plus `auth.controller.js` for
+   are only `web.controller.js` (`/` + `/<slug>` + legacy `/p/<url>` + `/post` + `/post/:slug` +
+   `/<pageSlug>/<postSlug>`), plus `auth.controller.js` for
    login/logout/account. Custom pages use theme controllers in `themes/controller/`.
 3. **One view = one top-level file in `themes/view/`.** The theme name must match the regex
    `^[a-z0-9][a-z0-9_-]*$` (lowercase letters, digits, `-`, `_`; no spaces, dots, or `/`).
@@ -53,7 +55,8 @@ Existing examples in the repo: `themes/view/about.ejs` + `themes/controller/abou
 6. **Static assets are not stored in `themes/view/`.** Put them in `public/` and reference them with
    absolute paths (`/assets/...`, `/upload/...`).
 7. **Escape by default.** Use `<%= %>` for all data; `<%- %>` only for HTML that is already
-   sanitized (e.g. `post.content` saved through the API) or `include()`.
+   sanitized (e.g. `post.content` saved through the API) or `include()`. What "sanitized" means is
+   defined by the `cleanHtml()` allowlist in section 8.4.
 8. **Do not add new routes/POST handlers.** The theme layer cannot register new endpoints.
    Forms that need their own endpoint (e.g. a contact form) must use an external service or be built
    by the core code owner in `system/`.
@@ -75,12 +78,12 @@ Existing examples in the repo: `themes/view/about.ejs` + `themes/controller/abou
 ### 3.1 Request flow
 
 ```text
-GET /            -> page.controller.landing  -> pages where landingPage = 1 -> renderPage()
+GET /            -> web.controller.landing   -> pages where landingPage = 1 -> renderPage()
                    (no landing page / DB down -> fallback themes/view/home.ejs + home.controller.js)
-GET /<slug>      -> page.controller.detail   -> pages where slug = <slug>   -> renderPage()
-GET /<page>/<p>  -> post.controller.detailByPage -> themes/view/posts.ejs  + posts.controller.js
-GET /post        -> post.controller.list       -> themes/view/posts.ejs  + posts.controller.js
-GET /post/<slug> -> post.controller.detail     -> themes/view/posts.ejs  + posts.controller.js
+GET /<slug>      -> web.controller.pageDetail     -> pages where slug = <slug>   -> renderPage()
+GET /<page>/<p>  -> web.controller.postDetailByPage -> themes/view/posts.ejs  + posts.controller.js
+GET /post        -> web.controller.postList        -> themes/view/posts.ejs  + posts.controller.js
+GET /post/<slug> -> web.controller.postDetail       -> themes/view/posts.ejs  + posts.controller.js
 
 renderPage(page):
   1. take the page's posts (pagesId = page.id, status = 1, limit default 10, max 24)
@@ -144,7 +147,7 @@ fastest way to inspect locals + controller output without reading HTML.
 | `children` | array of direct sub-pages (`pages.pagesId = page.id`) |
 | `pagination` | `{ page, limit, total, totalPages, hasPrevPage, hasNextPage }` |
 
-Routes `/post`, `/post/:slug`, `/<pageSlug>/<postSlug>` are rendered by `post.controller.js` (not
+Routes `/post`, `/post/:slug`, `/<pageSlug>/<postSlug>` are rendered by `web.controller.js` (not
 through `renderPage`) using the view `themes/view/posts.ejs` + `themes/controller/posts.controller.js`
 with different locals: `title, navigation, post, posts, page, related, search, category, pagination, login`.
 Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends page locals
@@ -178,7 +181,7 @@ Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends p
 | `await context.post(key, options)` | one post object or `null`. Numeric `key` / `{ by: 'id' }` -> by id (read only); `{ by: 'category' }` -> the first post in that category (read only); default `{ by: 'slug' }` -> exact `slug` match then `slugify(key)` (underscores treated as `-`), and when still missing it **auto-inserts** a default post (`slug`, `pagesId` 0, `status` 1, `title = key`). Default is `status = 1` only; `{ status: null }` for all statuses; `{ pagesId }` restricts to a page. DB down -> `null`. |
 | `await context.post.all(options)` | array of posts (`limit` default 20, ordered by `sorting` ASC then newest `publishedDate`). Options: `limit`, `offset`, `status` (default 1), `pagesId`, `usersGroupId`, `category`, `search`. DB error -> `[]`. |
 | `await context.widgets(category, options)` | array of active widgets (`status = 1`) in that `category`, ordered by `sorting` then `id`. A non-empty category without data -> auto-inserts one default widget (`title = category`, `status = 1`, `sorting = 999`). Empty category -> all active widgets. Options: `{ status, pagesId }` (global widgets with `pagesId IS NULL` are included as well). DB error -> `[]`. |
-| `await asLogin(dataReturn)` | global function (`system/helper/editor.js`, also `context.asLogin` / `context.helpers.editor.asLogin`): pass the controller's returned locals. When `dataReturn.login` is true and `dataReturn.post` exists -> returns a copy with `post.content` replaced by the Quill widget markup (`system/view/admin/partials/quill-editor.ejs`, internal); when `login` is false / no post -> returns `dataReturn` unchanged (original `post.content`). The original post object is never mutated; render failure -> `dataReturn` unchanged + warning, never throws. Example: `return asLogin(dataReturn);` |
+| `await asLogin(dataReturn)` | global function (`system/helper/editor.js`, also `context.asLogin` / `context.helpers.editor.asLogin`): pass the controller's returned locals. When `dataReturn.login` is true and `dataReturn.post` exists -> returns a copy with every editable field replaced by internal widget markup: `post.content` by the full-toolbar Quill widget (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6` by the inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`); both holders carry `mirrel-data-json="{ id, table, field }"`. Theme views only print `<%- post[field] %>`; `public/admin/js/posts-editor.js` saves the focused inline field with Ctrl+S through `PUT /api/v1/cms/posts/:id` body `{ field, content }`. When `login` is false / no post -> returns `dataReturn` unchanged (original field values). The original post object is never mutated; render failure -> `dataReturn` unchanged + warning, never throws. Example: `return asLogin(dataReturn);` |
 | `context.models.label/page/post/user/widget` | ready-made models (`findAll`, `findById`, `findBySlug`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, etc.; see `system/model/*.model.js`) |
 | `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers: `formatDate`/`truncate`, `cleanHtml`/`cleanText`, `slugify`/`uniqueSlug`, `getPagination`/`buildMeta`, `pageHref`/`postHref`/`buildNavigation`/`findBreadcrumb`, plus the `label`, `post`, `widgets`, and `editor` helpers |
 | `context.req/res`, `context.params`, `context.query` | Express request; `query` is useful for custom filters/pagination (`?page=`, `?search=`) |
@@ -193,7 +196,7 @@ the initial content that can later be edited through the `label`/`widget`/`post`
   `/p/<url>`), `themes` (view name), `metadataDescription`, `metadataKeywords`, `metadataImage`,
   `landingPage` (0/1), `status` (0/1), `presence` (0/1, shown in the menu), `sorting`, `href`,
   `hrefTargetBlank`, `ilock`, `post`, `inputBy`, `updateBy`.
-- **`post`**: `id`, `pagesId`, `usersGroupId`, `category`, `slug` (unique), `title`, `h1`-`h5`, `img`,
+- **`post`**: `id`, `pagesId`, `usersGroupId`, `category`, `slug` (unique), `title`, `h1`-`h6`, `img`,
   `publishedDate`, `content` (sanitized HTML), `sorting`, `status`, `inputBy`, `updateBy`;
   query results also carry `pageSlug`.
 - **`label`**: `id`, `name` (VARCHAR 50), `content` (TEXT), `href` (VARCHAR 250).
@@ -267,6 +270,11 @@ Path mapping:
 - Do not put assets inside `themes/view/` and do not overwrite `public/assets/style.css`.
 - In CSS files, rewrite `url(../img/x.jpg)` to match the new CSS location (e.g. `../img/<name>/x.jpg`).
 - `public/` is served at the root (`express.static('public')`), so `/assets/...` = `public/assets/...`.
+- Caching: only `/admin` is sent with `maxAge: 0`; every other file in `public/` (including your
+  `/assets/css/<name>.css` and `/assets/js/<name>.js`) is sent with `Cache-Control: max-age=3600`
+  (1 hour) + ETag (`server.js` lines 62-63). While iterating, the browser can keep using the old file
+  for up to 1 hour; append a version query (`/assets/css/<name>.css?v=2`) or hard-reload (Ctrl+F5).
+  The HTML view itself is never cached.
 - Default/fallback images may use an already existing upload path (`/upload/photo.jpg`).
 
 ### Step 3 - Create the view `themes/view/<name>.ejs`
@@ -284,16 +292,24 @@ Path mapping:
      the CMS navbar markup or create a new partial `themes/view/partials/<name>-navbar.ejs`.
 4. Replace the static text according to the data map (section 7), then wrap repeated parts in EJS loops.
 5. Do not put queries/database logic in the view; read variables from locals/controller.
-6. When a Quill editor is needed, copy the pattern in `themes/view/posts.ejs`: include
+6. When an editor is needed, copy the pattern in `themes/view/posts.ejs`: include
    `<%- include('./../../system/view/admin/partials/quill-footer') %>` before `</body>` (it holds
-   the Quill CDN CSS + JS + `/admin/js/posts-editor.js`) only when `login` is true, and return
-   `return asLogin(dataReturn)` from the theme controller. The widget markup is internal
-   (`system/view/admin/partials/quill-editor.ejs`, rendered automatically by `asLogin`); themes
-   must not edit or include it. Its holder has `data-mirrel-editor`, a unique random `id`, the
-   initial content (`post.content`, escaped by EJS) and the `mirrel-data-json` metadata. Many
-   editors can share one page; the script matches each editor's buttons (`data-quill-action`)
-   and status (`data-quill-status`) inside its `[data-mirrel-editor-widget]` wrapper. When
-   logged in `post.content` holds the widget; guests get plain `post.content`.
+   the Quill CDN CSS + widget CSS `/admin/styles/quill-editor-custom.css` + JS +
+   `/admin/js/posts-editor.js`) only when `login` is true, and return
+   `return asLogin(dataReturn)` from the theme controller. The widget markup is internal:
+   `system/view/admin/partials/quill-editor.ejs` for `post.content` and
+   `system/view/admin/partials/contenteditable.ejs` for `post.title` + `post.h1`..`post.h6`,
+   both rendered automatically by `asLogin`; themes must not edit or include them and must not
+   write `contenteditable`/`mirrel-data-json` markup in the view. The view only prints
+   `<%- post.content %>` / `<%- post[field] %>`. Each Quill holder has `data-mirrel-editor`,
+   `data-mirrel-editor-field`, a unique random `id`, the initial field value (escaped by EJS) and
+   `mirrel-data-json="{id, table, field}"`; each contenteditable holder has
+   `data-mirrel-contenteditable`, `data-mirrel-editor-field`, a unique random `id`, the initial
+   sanitized value, `mirrel-data-json="{id, table, field}"`, a
+   `[data-mirrel-contenteditable-widget]` wrapper and `[data-inline-status]`, saved with Ctrl+S
+   (no Quill simple toolbar). Many editors can share one page; the script matches each Quill
+   editor's buttons (`data-quill-action`) and status (`data-quill-status`) inside its
+   `[data-mirrel-editor-widget]` wrapper. Guests get the plain values.
 
 ### Step 4 - Create `themes/controller/<name>.controller.js`
 
@@ -498,19 +514,33 @@ View:
   `themes/view/`). New partials for a custom theme should carry the
   theme prefix, e.g. `themes/view/partials/about-cta.ejs`, included with
   `<%- include('partials/about-cta') %>`.
-- Quill widget: internal `system/view/admin/partials/quill-editor.ejs` (DO NOT edit or include it
-  from a theme). It is rendered automatically by the global `asLogin(dataReturn)`
-  (`system/helper/editor.js`) when `login` is true; each rendered holder gets a unique random id,
-  safe for many posts.
+- Quill widget: internal `system/view/admin/partials/quill-editor.ejs` (full toolbar, DO NOT edit
+  or include it from a theme). It is rendered automatically by the global
+  `asLogin(dataReturn)` (`system/helper/editor.js`) when `login` is true for `post.content`
+  (`quill-editor.ejs`). Each rendered holder gets a unique random id, its own `field` in
+  `mirrel-data-json`, and `data-quill-placeholder` (`Tulis content...`), safe for many editors
+  per page. `post.title` and `post.h1`..`post.h6` are not Quill widgets: `asLogin` renders them
+  with `system/view/admin/partials/contenteditable.ejs` (inline contenteditable widget with
+  `data-mirrel-contenteditable`, `data-mirrel-contenteditable-widget`, `mirrel-data-json` and
+  `data-inline-status`) and `posts-editor.js` saves the focused field with Ctrl+S.
 - Quill footer: `system/view/admin/partials/quill-footer.ejs` is an internal system partial (do
-  not edit it; see its folder `README.md`). Include it only when the view has a
-  `[data-mirrel-editor]` holder (e.g. from `post.content` produced by `asLogin`; content +
-  attributes) and needs an HTML editor: `<%- include('./../../system/view/admin/partials/quill-footer') %>`.
-  In `themes/view/posts.ejs` it is wrapped in `if (login)` because the widget only exists for
-  logged-in users (`post.content` holds the widget markup only when `login = true`; see
-  `themes/controller/posts.controller.js`). It holds both the pinned `quill.snow.css`/`quill.js`
-  CDN tags (SRI) and `/admin/js/posts-editor.js`. Public pages without an editor do not need this
-  include; `public/admin/js/posts-editor.js` stops by itself when no editor holder is present.
+  not edit it; see its folder `README.md`). Include it only when the view has editor widgets
+  produced by `asLogin` (`[data-mirrel-editor]` for `post.content` and/or
+  `[data-mirrel-contenteditable]` for title/h1..h6) that need `posts-editor.js`:
+  `<%- include('./../../system/view/admin/partials/quill-footer') %>`.
+  In `themes/view/posts.ejs` it is wrapped in `if (login)` because editors only exist for
+  logged-in users (`asLogin` replaces the editor fields only when `login = true`; see
+  `themes/controller/posts.controller.js`). It holds the pinned `quill.snow.css`/`quill.js`
+  CDN tags (SRI), the widget CSS `/admin/styles/quill-editor-custom.css` (styles for
+  `.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` of
+  `quill-editor.ejs` and `.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` of
+  `contenteditable.ejs`; do not duplicate them in `public/assets/style.css`) and
+  `/admin/js/posts-editor.js`. Public pages without an editor do not need this include;
+  `public/admin/js/posts-editor.js` stops by itself when no editor is present.
+  `posts-editor.js` initializes every `[data-mirrel-editor]` holder with `TOOLBAR_FULL` and every
+  `[data-mirrel-contenteditable]` element as an inline field; Ctrl+S saves the active field
+  through `PUT /api/v1/cms/posts/:id`. Quill's placeholder is read from the holder's
+  `data-quill-placeholder` attribute.
 
 ---
 
@@ -564,6 +594,10 @@ latest posts across pages, or a custom `limit`).
   when available, provide `integrity` + `crossorigin` like the repo examples.
 - Do not put CSS/JS/image files in `themes/view/` and do not delete default assets used by the
   built-in views (`public/assets/style.css`, `public/admin/**`, `public/upload/photo.jpg`).
+- Static caching (`server.js`): `/admin` uses `maxAge: 0`, everything else under `public/` uses
+  `maxAge: '1h'`. An edited theme CSS/JS file can therefore look "unchanged" for up to an hour in the
+  browser; add `?v=<n>` to the asset URL while developing or hard-reload (Ctrl+F5). Do not add a
+  version query to hide a wrong path - fix the path instead.
 
 ### 8.2 Meta title/description for custom pages
 
@@ -586,16 +620,47 @@ dynamic meta (`page.metadataDescription`, `page.metadataKeywords`, `page.metadat
   `{ success, message, data, meta }` shape.
 - The Quill editor in `themes/view/posts.ejs` uses the global CMS REST API
   `GET/PUT /api/v1/cms/:table/:id` (tables `posts`, `widgets`, `labels`). This endpoint accepts the
-  `/login` session cookie or a Bearer token with role `admin`/`editor`; `PUT` only updates the
-  `content` column, which is cleaned by `cleanHtml()`. The target record is read from the
-  `mirrel-data-json="{id: '...',table: 'posts'}"` attribute on the `[data-mirrel-editor]` holder
-  (id is unique/random per editor; buttons are `[data-quill-action="save|reset"]` inside the same
-  `[data-mirrel-editor-widget]`). The editor's **Save** button (`[data-quill-action="save"]`,
-  legacy `#quill-save`) is also bound to the `Ctrl+S` (Windows/Linux) / `Cmd+S` (macOS) shortcut
-  for the active editor, preventing the browser's built-in save dialog.
+  `/login` session cookie or a Bearer token with role `admin`/`editor`; `PUT` updates the column
+  named by body `field` (default `content`; `post` accepts `content`, `title`, `h1`..`h6`; other
+  tables only `content`) after `cleanHtml()`. The target record is read from the
+  `mirrel-data-json="{id: '...',table: 'posts',field: '...'}"` attribute on the
+  `[data-mirrel-editor]` holder (id is unique/random per editor; buttons are
+  `[data-quill-action="save|reset"]` inside the same `[data-mirrel-editor-widget]`). The editor's
+  **Save** button (`[data-quill-action="save"]`, legacy `#quill-save`) is also bound to the
+  `Ctrl+S` (Windows/Linux) / `Cmd+S` (macOS) shortcut for the active editor, preventing the
+  browser's built-in save dialog.
 - Contact forms/newsletters that need storage require a new endpoint; the theme layer cannot add one
   without editing `system/`. For a quick solution point the form action at an external service
   (Formspree, etc.) or coordinate with the core code owner.
+
+### 8.4 Saved HTML allowlist (`cleanHtml` / `cleanText`)
+
+`system/helper/sanitize.js` is the single source of truth. Anything not listed in this table is
+**removed** (not escaped) the moment content is saved through the API or the Quill editor, so build
+layout markup in EJS instead of storing it in a post/widget/label.
+
+| Rule | Value |
+| --- | --- |
+| Tags kept by `cleanHtml()` | `p`, `br`, `strong`, `b`, `em`, `i`, `u`, `s`, `blockquote`, `h1`..`h6`, `ul`, `ol`, `li`, `a`, `img`, `figure`, `figcaption`, `code`, `pre`, `hr`, `table`, `thead`, `tbody`, `tr`, `th`, `td` |
+| Attributes kept | `a`: `href`, `title`, `target`, `rel`; `img`: `src`, `alt`, `title`, `width`, `height`; `code`: `class` |
+| URL schemes | `http`, `https`, `mailto` only (`javascript:` and `data:` are dropped) |
+| Forced transform | every `<a>` is rewritten with `rel="noopener noreferrer"` |
+| Removed (tag stripped, inner text kept) | `div`, `span`, `section`, `article`, `header`, `footer`, `nav`, `main`, `aside`, `iframe`, `video`, `audio`, `picture`, `source`, `svg`, `form`, `input`, `textarea`, `button`, `select`, `label`; plus every `style`, `id`, `class` (except on `code`) and `data-*` attribute |
+| Removed with their text | `script`, `style` (sanitize-html's built-in non-text tags) |
+| `cleanText()` | strips every tag and attribute; used for `post.title`, `h1`..`h6`, `img`, `category`, search terms. The EJS global `plainText` is the same function |
+
+Practical consequences for theme authors:
+
+- Do not store layout wrappers in `post.content`/`widget.content`. `<div class="card">...</div>`
+  becomes `...` (the wrapper is gone, the text stays), and `<iframe>`/`<video>` embeds vanish
+  completely. Render the wrapper in the EJS view and print `post.content` inside it.
+- `<img>` keeps `src`, `alt`, `title`, `width`, `height` but no `class`, so style content images with
+  a descendant selector such as `.post-body img { ... }`.
+- `class` is only preserved on `<code>`, so language classes for highlighters survive; style anything
+  else structurally in CSS.
+- `post.content` from the API is already `cleanHtml()`-filtered, which is why `<%- post.content %>` is
+  allowed. HTML that the controller builds from other data is **not** filtered: pass it through
+  `context.helpers.sanitize.cleanHtml()` before printing it with `<%- %>` (or only ever use `<%= %>`).
 
 ---
 
@@ -603,7 +668,9 @@ dynamic meta (`page.metadataDescription`, `page.metadataKeywords`, `page.metadat
 
 **Security**
 - All data output uses `<%= %>` (auto-escape). Only `post.content`/`widget.content` that the API has
-  already sanitized, or trusted static HTML, may use `<%- %>`.
+  already sanitized, the editor fields rendered by `asLogin` (internal Quill widget markup,
+  `post.content`/`post.title`/`post.h1`..`h6` when `login = true`), or trusted static HTML may use
+  `<%- %>`. The exact tags/attributes `cleanHtml()` keeps are listed in section 8.4.
 - Never put raw user input/query strings into `<%- %>`, unquoted attributes, or `res.send` inside a
   theme controller. Example: `?search=<script>` is simply rendered with `<%= %>`.
 - Manual SQL must use `?` parameter binding: `db.query('... WHERE id = ?', [id])`. Never concatenate
@@ -685,8 +752,9 @@ what `posts` receives in `renderPage` (and it can be fetched again through `cont
 - `DELETE /api/v1/pages/:id` answers `409` when the page still has sub-pages or posts; move/delete the
   posts first. A page with `ilock = 1` cannot be changed/deleted (`423`) unless you send `{"ilock":0}`.
 - To change only the HTML content (no other fields), use `PUT /api/v1/cms/:table/:id` with body
-  `{"content":"<p>...</p>"}`; `table` may be `posts`, `widgets`, or `labels`. This endpoint accepts
-  the web login session (`POST /login`) as well as a Bearer token with role admin/editor.
+  `{"content":"<p>...</p>"}` (optionally `{"field":"title"}` for `post` `title`/`h1`..`h6`); `table`
+  may be `posts`, `widgets`, or `labels`. This endpoint accepts the web login session (`POST /login`)
+  as well as a Bearer token with role admin/editor.
 - Alternative: edit the `pages`/`label`/`widget` tables directly with a DB tool (phpMyAdmin/MySQL
   client) when needed, but the API is safer because of slug/URL validation and sanitization.
 
@@ -704,6 +772,8 @@ In PowerShell use `curl.exe` (not the `curl` alias -> `Invoke-WebRequest`) or
 ---
 
 ## 11. Mandatory verification before finishing (no test suite)
+
+Prerequisite: Node.js >= 22.12.0 (verified with v24.24.0; details in `agent-server.md` section 2).
 
 Run from `server/` in PowerShell:
 
@@ -755,6 +825,9 @@ Stop the temporary server when finished (Ctrl+C or `Stop-Process`), then restore
 | Page slug cannot be opened | A reserved slug is used (`post`, `login`, `akun`, `api`, `assets`, `upload`, `admin`, `p`, `logout`, `install`) | Change the page slug, e.g. `about-us` |
 | Theme controller not reloading | `NODE_ENV=production` | Restart the server (production mode does not reload per request) |
 | Editing `partials/*` breaks other pages | Partials are used by every view and the variables may not exist on other routes | Add a `typeof x !== 'undefined'` check or create a theme-specific partial |
+| `npm install` / `node server.js` warns `EBADENGINE` or fails | Node.js < 22.12.0; the installed `sanitize-html` 2.18.2 requires `>= 22.12.0` (`package.json` has no `engines` field, so npm only warns) | upgrade to Node 22.12+ (22 LTS / 24 LTS); check `node -v` |
+| Theme CSS/JS edits are not visible in the browser | `public/` files are cached 1 hour (`maxAge: '1h'`; only `/admin` is `maxAge: 0`) | hard reload (Ctrl+F5) or append `?v=<n>` to the asset URL in the view |
+| Saved post/widget content lost `div`/`class`/`iframe` markup | `cleanHtml()` strips anything outside its allowlist when content is saved (`system/helper/sanitize.js`) | keep wrappers/embeds in the EJS view; see section 8.4 |
 
 ---
 

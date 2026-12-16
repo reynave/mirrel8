@@ -2,7 +2,7 @@ const sanitizeHtml = require('sanitize-html');
 
 const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'blockquote',
-  'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'a', 'img', 'figure',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'a', 'img', 'figure',
   'figcaption', 'code', 'pre', 'hr', 'table', 'thead', 'tbody',
   'tr', 'th', 'td',
 ];

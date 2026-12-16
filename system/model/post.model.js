@@ -11,7 +11,7 @@ const db = require('./db');
 
 const COLUMNS = [
   'id', 'usersGroupId', 'pagesId', 'category', 'slug', 'title',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'img',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img',
   'publishedDate', 'content', 'sorting', 'status',
   'inputDate', 'updateDate', 'inputBy', 'updateBy',
 ];
@@ -29,7 +29,7 @@ const FROM_WITH_PAGE = '`post` p LEFT JOIN `pages` pg ON pg.`id` = p.`pagesId`';
 
 const INSERT_FIELDS = [
   'usersGroupId', 'pagesId', 'category', 'slug', 'title',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'img',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img',
   'publishedDate', 'content', 'sorting', 'status',
   'inputBy', 'updateBy',
 ];
@@ -143,8 +143,9 @@ async function findBySlug(slug, { pagesId = null } = {}) {
 }
 
 /**
- * Jumlah post milik satu halaman. Dipakai `pageController.remove` untuk menolak
- * penghapusan halaman yang masih memiliki post (relasi 1-to-many).
+ * Number of posts owned by one page. Used by the API controller
+ * `controller/api/page.controller.js` (`remove`) to reject deleting a page
+ * that still has posts (1-to-many relation).
  *
  * @param {number} pagesId
  * @returns {Promise<number>}
@@ -160,7 +161,7 @@ async function countByPage(pagesId) {
 /**
  * @param {{ usersGroupId?: number, pagesId?: number, category?: string, slug: string,
  *   title: string, h1?: string, h2?: string, h3?: string, h4?: string, h5?: string,
- *   img?: string, publishedDate?: Date|string, content?: string, sorting?: number,
+ *   h6?: string, img?: string, publishedDate?: Date|string, content?: string, sorting?: number,
  *   status?: number, inputBy?: number, updateBy?: number }} data
  * @returns {Promise<object>}
  */
@@ -206,9 +207,9 @@ async function createIfMissing({
 
   const result = await db.query(
     `INSERT INTO \`post\` (\`usersGroupId\`, \`pagesId\`, \`category\`, \`slug\`, \`title\`,
-       \`h1\`, \`h2\`, \`h3\`, \`h4\`, \`h5\`, \`img\`, \`content\`,
+       \`h1\`, \`h2\`, \`h3\`, \`h4\`, \`h5\`, \`h6\`, \`img\`, \`content\`,
        \`sorting\`, \`status\`, \`inputBy\`, \`updateBy\`)
-     SELECT ?, ?, ?, ?, ?, ?, '', '', '', '', '', ?, ?, ?, ?, ?
+     SELECT ?, ?, ?, ?, ?, ?, '', '', '', '', '', '', ?, ?, ?, ?, ?
        FROM DUAL
       WHERE NOT EXISTS (SELECT 1 FROM \`post\` WHERE \`slug\` = ?)`,
     [

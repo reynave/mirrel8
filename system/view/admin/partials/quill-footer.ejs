@@ -1,13 +1,24 @@
 <%#
-  Quill editor assets for theme views that use the editor widget
-  (e.g. themes/view/posts.ejs, themes/view/about.ejs).
+  Quill assets for theme views that use the editor widgets (e.g.
+  themes/view/posts.ejs): Quill is only used for `post.content`; the inline
+  contenteditable widgets rendered by `contenteditable.ejs` (title + h1..h6)
+  are handled by `posts-editor.js` with Ctrl+S (no Quill instance).
 
   Internal system partial (system/view/admin/partials) - DO NOT EDIT.
   Pinned version + SRI (external CDN is allowed; CSP is disabled in server.js).
-  quill.snow.css is loaded here; include this partial at the end of <body> only
-  when login is true. The editor init script is /admin/js/posts-editor.js.
+  Loaded here, in order:
+    1. quill.snow.css (CDN)      -> Quill base theme
+    2. quill-editor-custom.css   -> widget classes from quill-editor.ejs
+                                    (.editor-widget, .editor-shell, .editor-actions,
+                                    .editor-status, .editor-output) and
+                                    contenteditable.ejs (.post-inline-widget,
+                                    .post-inline-editor, .post-inline-status)
+    3. quill.js (CDN)            -> Quill core
+    4. posts-editor.js           -> init every [data-mirrel-editor] holder and
+                                    [data-mirrel-contenteditable] inline field
+  Include this partial at the end of <body> only when login is true.
 %>
-  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
-
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
+<link rel="stylesheet" href="/admin/styles/quill-editor-custom.css">
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>
-<script src="/admin/js/posts-editor.js?v=20261215-1"></script>
+<script src="/admin/js/posts-editor.js?v=20261216-2"></script>

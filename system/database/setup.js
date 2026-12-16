@@ -204,9 +204,9 @@ async function seedPosts(connection, authorId, pageIds) {
     await connection.query(
       `INSERT INTO \`${DB_NAME}\`.post
          (\`usersGroupId\`, \`pagesId\`, \`category\`, \`slug\`, \`title\`,
-          \`h1\`, \`h2\`, \`h3\`, \`h4\`, \`h5\`, \`img\`,
+          \`h1\`, \`h2\`, \`h3\`, \`h4\`, \`h5\`, \`h6\`, \`img\`,
           \`publishedDate\`, \`content\`, \`sorting\`, \`status\`, \`inputBy\`, \`updateBy\`)
-       VALUES (0, ?, ?, ?, ?, ?, '', '', '', '', '', DATE_SUB(NOW(), INTERVAL ? HOUR), ?, ?, 1, ?, ?)`,
+       VALUES (0, ?, ?, ?, ?, ?, '', '', '', '', '', '', DATE_SUB(NOW(), INTERVAL ? HOUR), ?, ?, 1, ?, ?)`,
       [
         pageIds.get(post.page) || 0,
         post.category,
@@ -272,6 +272,30 @@ async function syncPagesSchema(connection) {
   }
 }
 
+/**
+ * Menyelaraskan kolom editor yang dibutuhkan kode dengan tabel `post` yang
+ * sudah ada. `CREATE TABLE IF NOT EXISTS` tidak menambah kolom pada tabel lama,
+ * jadi database lama perlu ditambah `h6` (field editor ringkas terakhir).
+ *
+ * @param {import('mysql2/promise').Connection} connection
+ * @returns {Promise<void>}
+ */
+async function syncPostSchema(connection) {
+  const [columns] = await connection.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'post'`,
+    [DB_NAME],
+  );
+  const existing = new Set(columns.map((row) => row.COLUMN_NAME));
+
+  if (!existing.has('h6')) {
+    await connection.query(
+      `ALTER TABLE \`${DB_NAME}\`.post ADD COLUMN \`h6\` MEDIUMTEXT NOT NULL AFTER \`h5\``,
+    );
+    console.log('[SETUP] Kolom post.h6 ditambahkan');
+  }
+}
+
 async function main() {
   assertSafeDatabaseName(DB_NAME);
 
@@ -286,6 +310,7 @@ async function main() {
   try {
     await runSchema(connection);
     await syncPagesSchema(connection);
+    await syncPostSchema(connection);
     await seedUsers(connection);
 
     const authorId = await getAdminId(connection);

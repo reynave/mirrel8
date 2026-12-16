@@ -9,7 +9,7 @@
       <a href="/" class="<%= currentPath === '/' ? 'active' : '' %>">Beranda</a>
       <%#
         Menu dari tabel pages (status = 1 & presence = 1), landing page dilewati.
-        `navigation` berasal dari locals halaman (page.controller.renderPage);
+        `navigation` comes from the page locals (web.controller.renderPage);
         route web lain memakai fallback middleware/navigation.middleware.js.
         Pohon diratakan di sini supaya cukup satu forEach (tanpa partial rekursif);
         `depth` hanya menentukan class `nav-level-N`, markupnya tetap satu baris link.

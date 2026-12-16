@@ -73,7 +73,7 @@
                   <%= formatDate(item.publishedDate) %>
                 </p>
                 <h3>
-                  <a href="<%= postHref(item) %>"><%= item.title %></a>
+                  <a href="<%= postHref(item) %>"><%- item.title %></a>
                 </h3>
                 <p><%= truncate(plainText(item.content), 150) %></p>
                 <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>

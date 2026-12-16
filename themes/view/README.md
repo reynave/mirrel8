@@ -1,0 +1,173 @@
+# Theme views (`themes/view`)
+
+Website markup (EJS) owned by the site/theme developer. **Editable** — this folder is the
+theme layer, outside `system/**`. Every public URL is rendered by
+`system/controller/web/web.controller.js`, which prepares the built-in locals, runs the
+matching theme controller (`themes/controller/<view>.controller.js`), then renders a view
+from this folder.
+
+Read this file first, then open `themes/controller/<view>.controller.js` for the example that
+belongs to a view.
+
+## Files
+
+| File | Rendered by | Locals shape |
+| --- | --- | --- |
+| `home.ejs` | `landing` fallback (no landing page / DB down) or `renderPage` when `pages.themes = home` | fallback (4 keys) or page shape |
+| `pages.ejs` | `renderPage` — default for `/<slug>`; also `themes` empty, `default`, or missing/unsafe theme file | page shape |
+| `posts.ejs` | `postList` (`/post`), `postDetail` (`/post/:slug`), `postDetailByPage` (`/<pageSlug>/<postSlug>`) | post shape (list + detail from one shape) |
+| `about.ejs` | example custom view (`pages.themes = about`) | page shape |
+| `partials/` | `<%- include('partials/<name>') %>` — `head`, `navbar`, `footer` | reads `title`, `navigation`, `currentPath`, `login`, `sessionUser`, `year` |
+| `error/` | `system/middleware/error.middleware.js` — `404.ejs`, `500.ejs` | error locals |
+| `auth/` | `web.controller` auth routes (`/login`, `/akun`) — `login.ejs`, `account.ejs` | auth locals |
+| `README.md` | — | this file |
+
+## How data reaches a view (inheritance)
+
+```text
+GET /<slug>
+  web.controller.pageDetail -> renderPage(page)        (system/controller/web/web.controller.js)
+    locals = { title, page, theme, databaseError, navigation, posts,
+               breadcrumb, children, pagination }      <- built-in, from the database
+      -> applyThemeController(view, locals, buildThemeContext(req, res))
+           themes/controller/<view>.controller.js      (optional; same name as the view)
+             async (locals, context) => ({ ...extra }) // arg 1 = built-in locals ("inherited")
+      -> { ...locals, ...extra }                       // shallow merge: same key overrides
+    -> ?data=json ? res.json(viewLocals) : res.render(view, viewLocals)
+```
+
+Key points:
+
+- The theme controller **inherits** the built-in locals: its return only needs new or
+  overridden keys, the rest survive through the merge (`system/helper/theme.js`).
+- No controller file, a non-function export, or a return that is not a plain object ->
+  the view still renders with the built-in locals (`array`/`null` are ignored).
+- View name = `pages.themes` normalized (`trim().toLowerCase()`, safe name
+  `^[a-z0-9][a-z0-9_-]*$`, file `themes/view/<name>.ejs`). Unsafe/missing -> `pages.ejs`
+  + warning. The same name selects the theme controller.
+- Route -> locals builder: `/` and `/<slug>` use `renderPage`; `/post`, `/post/:slug`,
+  `/<pageSlug>/<postSlug>` use `postViewLocals`; the `/` fallback builds its own 4 keys.
+- Outside `NODE_ENV=production`, controller files and EJS templates are reloaded on every
+  request (no restart needed).
+
+## Locals shapes
+
+### Page shape (`/`, `/<slug>`) — `web.controller.renderPage`
+
+| Key | Content |
+| --- | --- |
+| `title` | `page.name` |
+| `page` | full `pages` row (`id`, `name`, `slug`, `themes`, `metadataDescription`, ...) |
+| `theme` | resolved view name (e.g. `home`, `pages`) |
+| `databaseError` | `null` normally; message string only on the `/` fallback |
+| `navigation` | menu tree from active `pages` (`{ ...page, href, children }`) |
+| `posts` | posts of this page (`pagesId = page.id`, `status = 1`; limit 10, max 24) |
+| `breadcrumb` | `pages` rows from the root down to this page |
+| `children` | direct sub-pages (`pages.pagesId = page.id`) |
+| `pagination` | `{ page, limit, total, totalPages, hasPrevPage, hasNextPage }` |
+
+### Post shape (`/post`, `/post/:slug`, `/<pageSlug>/<postSlug>`) — `web.controller.postViewLocals`
+
+One shape for list and detail: keys that do not apply are sent as `null`/`[]`/`''`, so the
+view reads every key directly (no `typeof` guards). Detail mode is marked by `post`.
+
+| Key | Content |
+| --- | --- |
+| `title` | `'Post'` (list) or `post.title` (detail) |
+| `navigation` | menu tree |
+| `post` | detail post or `null` in list mode |
+| `posts` | list rows or `[]` in detail mode |
+| `page` | parent page (`status = 1` and `presence = 1`) or `null` |
+| `related` | up to 3 other posts of the same `pagesId` |
+| `search`, `category` | query filters (`?search=`, `?category=`) |
+| `pagination` | list pagination or `null` |
+| `login` | Boolean login state copied from `res.locals.login` |
+
+Do not use `themes = 'posts'` for a `/<slug>` page: `renderPage` sends the page shape, which
+is not what `posts.ejs` expects (it renders list mode with `post = null` and no filters).
+
+### Home fallback shape (`/` with no landing page or DB down)
+
+`title`, `databaseError`, `navigation`, `posts` (3 newest) — then `home.controller.js`
+adds its custom keys. When a landing page exists (`pages.landingPage = 1`), `/` uses the
+page shape instead (theme taken from `pages.themes`).
+
+## Login state and Quill editor
+
+- `login` is a global boolean (`res.locals.login`, set in `server.js`) available in every
+  EJS view; it is also a local in the post shape.
+- `themes/controller/posts.controller.js` ends with `return asLogin(dataReturn);`.
+  `asLogin` is a **global function** defined in `system/helper/editor.js` and registered at
+  `server.js:22` (also `context.asLogin`). When `login = true` and `post` exists it returns a
+  copy with editor widget markup: `post.content` -> full-toolbar Quill widget
+  (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6` ->
+  inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`). Guests get
+  the original field values. It never mutates the original post and never throws.
+- In a view (`themes/view/posts.ejs`): just print the fields - `<%- post.content %>` for the
+  Quill editor/article body and `<%- post[field] %>` for `post.title` / `post.h1`..`post.h6`.
+  The system replaces those values with widget markup when logged in; guests get the original
+  sanitized values. Never write `contenteditable` / `mirrel-data-json` markup in a theme view;
+  `posts-editor.js` saves the focused inline field with `Ctrl+S` to its own column via
+  `PUT /api/v1/cms/posts/:id` (`{ field, content }`), using no Quill simple toolbar. Include the
+  Quill assets only when logged in:
+
+```ejs
+<% if (typeof login !== 'undefined' && login) { %>
+  <%- include('./../../system/view/admin/partials/quill-footer') %>
+<% } %>
+```
+
+`quill-footer` loads, in order: `quill.snow.css` (CDN), the widget CSS
+`/admin/styles/quill-editor-custom.css` (styles for the `.editor-widget` / `.editor-shell` /
+`.editor-actions` / `.editor-status` classes of `quill-editor.ejs` and `.post-inline-widget` /
+`.post-inline-editor` / `.post-inline-status` of `contenteditable.ejs`), `quill.js` (CDN) and
+`/admin/js/posts-editor.js`. Do not copy those widget rules into `public/assets/style.css`; it
+only provides the `:root` variables the widget CSS reads.
+
+Never include or edit `quill-editor.ejs` or `contenteditable.ejs`; the system injects them
+through `asLogin` for `post.content` and `post.title`/`post.h1`..`post.h6`. See
+`system/view/admin/partials/README.md`.
+
+## Global variables (available in every EJS view, no controller needed)
+
+`currentPath`, `year`, `appName`, `login`, `sessionUser`, `formatDate(value, { withTime })`,
+`truncate(value, length = 160)`, `plainText(value)`, `pageHref(page)`, `postHref(post)`.
+
+## Debugging with `?data=json`
+
+Every web route returns the **final locals** (after the theme controller merge) as JSON
+instead of HTML when the request carries `?data=json`:
+
+```text
+GET /beranda?data=json                    -> page shape + home.controller extras
+GET /post?data=json                       -> post shape (list mode)
+GET /post/<slug>?data=json                -> post shape (detail mode)
+GET /<pageSlug>/<postSlug>?data=json      -> post shape (detail mode)
+```
+
+This is the fastest way to inspect available variables without reading HTML.
+
+## Rules for this folder
+
+1. **No database queries in EJS.** Put queries in the theme controller (`context.db.query`,
+   `context.label/post/widgets`, `context.models.*`) and return the result as a variable.
+2. **One view = one top-level file** in `themes/view/` (`sub/foo.ejs` cannot be selected by
+   `pages.themes`). File name = `pages.themes` = theme controller name.
+3. **Escape by default:** `<%= %>` for data; `<%- %>` only for sanitized HTML
+   (e.g. `post.content` and the editor fields rendered by `asLogin`) or `include()`.
+4. **No inline CSS/JS.** Put assets in `public/` and reference them with `/assets/...` or
+   `/upload/...`; pin CDN versions with SRI (see `partials/head.ejs`).
+5. **Shared markup goes in `partials/`**; do not overwrite another page's assets/partials.
+6. **All code and comments in English** (comments, `<%# ... %>`, developer logs). UI copy and
+   database content may stay in Indonesian when the site requires it.
+7. Do not edit `system/**` or `server.js`; the theme layer cannot register new routes.
+
+## Related documents
+
+- `AI-AGENT/agent-cms.md` — full custom CMS handbook (request flow, `context` API, table data).
+- `AI-AGENT/agent-server.md` — core `system/` handbook (routes, models, helpers, schema).
+- `AI-AGENT/folder.md` — folder tree and edit rules.
+- `themes/controller/README.md` — controller contract, `context` API, `asLogin` source.
+- `system/view/admin/partials/README.md` — Quill partials and `asLogin`.
+- `themes/controller/<view>.controller.js` — the controller paired with each view.
+

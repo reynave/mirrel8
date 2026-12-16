@@ -12,7 +12,7 @@ const SORTING_MAX = 32767;
 const SLUG_FALLBACK = 'post';
 
 /** Kolom teks panjang (mediumtext) yang dibersihkan dari HTML. */
-const LONG_TEXT_FIELDS = ['h1', 'h2', 'h3', 'h4', 'h5', 'img'];
+const LONG_TEXT_FIELDS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img'];
 
 /**
  * Normalize a 0/1 flag. Accepts numbers, numeric strings, and booleans because
@@ -260,7 +260,7 @@ const detail = asyncHandler(async (req, res) => {
 
 /**
  * POST /api/v1/posts (role admin/editor)
- * Body: { title, slug?, category?, pagesId?, usersGroupId?, h1?, h2?, h3?, h4?, h5?,
+ * Body: { title, slug?, category?, pagesId?, usersGroupId?, h1?, h2?, h3?, h4?, h5?, h6?,
  *         img?, content?, publishedDate?, sorting?, status? }
  */
 const create = asyncHandler(async (req, res) => {
@@ -283,7 +283,7 @@ const create = asyncHandler(async (req, res) => {
     updateBy: req.user.id,
   };
 
-  // h1..h5 dan img adalah kolom NOT NULL tanpa default.
+  // h1..h6 dan img adalah kolom NOT NULL tanpa default.
   LONG_TEXT_FIELDS.forEach((field) => {
     data[field] = req.body[field] === undefined ? '' : cleanText(req.body[field]);
   });

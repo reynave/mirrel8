@@ -11,16 +11,19 @@ server/
 │   ├── validation/          # express-validator rule sets
 │   └── view/                # internal system templates (DO NOT EDIT)
 │       └── admin/partials/  # internal partials (DO NOT EDIT; see its README.md)
-│           ├── quill-editor.ejs  # Quill widget (rendered automatically by asLogin)
-│           ├── quill-footer.ejs  # Quill CDN assets + posts-editor.js (included by theme views)
+│           ├── quill-editor.ejs        # Quill widget, full toolbar (rendered by asLogin for post.content)
+│           ├── contenteditable.ejs     # Inline contenteditable widget (rendered by asLogin for title + h1..h6)
+│           ├── quill-footer.ejs        # Quill CDN assets + posts-editor.js (included by theme views)
 │           └── README.md         # Explanation of this internal partials folder
 ├── install/                 # /install wizard - DELETE THIS FOLDER WHEN DONE
 ├── themes/
 │   ├── controller/          # theme controllers (editable) - custom variables per view
+│   │   ├── README.md              # controller contract, context API, asLogin source
 │   │   ├── home.controller.js     # for themes/view/home.ejs
 │   │   ├── pages.controller.js    # for themes/view/pages.ejs
 │   │   └── posts.controller.js    # for themes/view/posts.ejs
 │   └── view/                # website markup ONLY (editable)
+│       ├── README.md        # theme view concept: files, locals inheritance, asLogin (?data=json)
 │       ├── home.ejs         # landing page theme (pages.themes = home)
 │       ├── pages.ejs        # default template for /<slug> pages
 │       ├── posts.ejs        # post list + detail
@@ -38,8 +41,11 @@ EDIT RULES
   in Indonesian when the site requires it. Update comments in any file you modify.
 - Theme views include the internal Quill footer only when needed (wrapped in `if (login)`):
   <%- include('./../../system/view/admin/partials/quill-footer') %>
-  The Quill widget itself is rendered automatically by `asLogin(dataReturn)`; themes never
-  include or edit `quill-editor.ejs`.
+  Editor widgets are rendered automatically by `asLogin(dataReturn)`: `post.content` uses the
+  full-toolbar Quill widget (`quill-editor.ejs`), while `post.title` + `post.h1`..`post.h6` use
+  the inline contenteditable widget (`contenteditable.ejs`, saved with Ctrl+S, no Quill simple
+  toolbar). Themes never include or edit those partials and never write `contenteditable` /
+  `mirrel-data-json` markup themselves; views only print `<%- post[field] %>`.
 - install/ is only used during installation; once finished this folder may be deleted.
 - New page theme: add themes/view/<name>.ejs then fill the
   pages.themes column with that <name> (letters/digits, -, _).
@@ -77,8 +83,10 @@ THEME CONTROLLER (themes/controller/<view>.controller.js)
               widget and returns the array containing that row;
               options { status, pagesId }; DB down -> empty array
             - asLogin(dataReturn) -> global function: when dataReturn.login is true,
-              post.content is replaced with the Quill widget; otherwise dataReturn
-              is returned as-is (original post content)
+              post.content is replaced with the full-toolbar Quill widget and
+              post.title + post.h1..h6 with the inline contenteditable widget.
+              Otherwise dataReturn is returned as-is (original post values); views
+              only print the fields (post.content / post[field])
             - models.label / page / post / user / widget -> ready-made queries
             - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets / editor
 - Global variables from res.locals (currentPath, year, appName, formatDate,

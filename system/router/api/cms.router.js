@@ -17,7 +17,8 @@ router.get('/', cmsController.tables);
 // GET /api/v1/cms/:table/:id - baca satu record CMS.
 router.get('/:table/:id', recordParamRules, validate, cmsController.detail);
 
-// PUT /api/v1/cms/:table/:id - update kolom content satu record CMS.
+// PUT /api/v1/cms/:table/:id - update satu kolom editor (`content` default,
+// atau `field` di body: title/h1..h6 untuk tabel post) satu record CMS.
 router.put('/:table/:id', recordParamRules, updateRules, validate, cmsController.updateContent);
 
 module.exports = router;

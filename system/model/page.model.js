@@ -5,10 +5,10 @@ const db = require('./db');
  * Nama kolom memakai camelCase sehingga selalu dibungkus backtick di SQL.
  */
 
-// Urutan mengikuti `database/schema.sql` (tabel `pages`). Kolom `presence`
-// wajib ada: `page.controller.js` (`assertPublicPage`) dan endpoint publik
-// memakai nilainya untuk menyembunyikan halaman, dan `ilock` dipakai untuk
-// proteksi PUT/DELETE (423). Jangan hapus kolom dari daftar ini.
+// Column order follows `database/schema.sql` (table `pages`). The `presence`
+// column is required: `web.controller.js` (`findPublicPage`) and the public
+// endpoints use it to hide pages, and `ilock` guards PUT/DELETE (423).
+// Do not remove columns from this list.
 const COLUMNS = [
   'id', 'pagesId', 'ilock', 'landingPage', 'status', 'post',
   'name', 'slug', 'url', 'themes',
@@ -190,7 +190,7 @@ async function findBySlug(slug) {
 
 /**
  * Halaman utama website: `landingPage = 1` yang aktif dan tampil.
- * Dipakai route `/` (lihat `controller/web/page.controller.js` -> `landing`).
+ * Used by route `/` (see `controller/web/web.controller.js` -> `landing`).
  *
  * @returns {Promise<object|null>}
  */

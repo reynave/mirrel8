@@ -11,7 +11,7 @@ const SUPPORTED_HINT = 'posts, widgets, labels';
  *
  * @param {*} value
  * @returns {{ key: string, table: string, label: string, aliases: string[],
- *   touchUpdate: boolean }}
+ *   fields: string[], touchUpdate: boolean }}
  */
 function requireTable(value) {
   const config = cmsModel.resolveTable(value);
@@ -36,7 +36,8 @@ async function requireRecord(config, id) {
 
 /**
  * GET /api/v1/cms (role admin/editor)
- * Info tabel yang didukung editor CMS beserta alias dan field kontennya.
+ * Info tabel yang didukung editor CMS beserta alias dan kolom editornya
+ * (`fields`).
  */
 function tables(req, res) {
   return success(res, cmsModel.supportedTables(), 'Daftar tabel CMS yang didukung editor');
@@ -55,19 +56,32 @@ const detail = asyncHandler(async (req, res) => {
 
 /**
  * PUT /api/v1/cms/:table/:id (role admin/editor)
- * Body: { content: "<p>HTML...</p>" }
+ * Body: { content: "<p>HTML...</p>", field?: "content"|"title"|"h1".."h6" }
  *
- * Hanya kolom `content` yang diubah. HTML dibersihkan `cleanHtml()` sebelum
- * disimpan, sama seperti `PUT /api/v1/posts/:id`.
+ * `field` default `content`. Hanya kolom editor yang terdaftar di
+ * `cms.model` (`config.fields`) yang boleh diubah; mis. tabel `post` menerima
+ * `content`, `title`, `h1`..`h6`, sedangkan `widget`/`label` hanya `content`.
+ * HTML dibersihkan `cleanHtml()` sebelum disimpan, sama seperti
+ * `PUT /api/v1/posts/:id`.
  */
 const updateContent = asyncHandler(async (req, res) => {
   const config = requireTable(req.params.table);
   await requireRecord(config, req.params.id);
 
+  const rawField = req.body.field == null || req.body.field === '' ? 'content' : req.body.field;
+  const field = cmsModel.resolveField(config.key, rawField);
+  if (!field) {
+    throw new HttpError(
+      422,
+      `Field CMS '${rawField}' tidak didukung untuk tabel ${config.table}. Gunakan: ${config.fields.join(', ')}`,
+    );
+  }
+
   const content = cleanHtml(req.body.content);
-  const record = await cmsModel.updateContent(
+  const record = await cmsModel.updateField(
     config.key,
     req.params.id,
+    field,
     content,
     req.user ? req.user.id : 0,
   );
