@@ -928,9 +928,9 @@ table.endpoints code {
   color: var(--text);
 }
 
-/* ---------- Quill editor widget styles moved to /admin/styles/quill-editor-custom.css ---------- */
+/* ---------- Editor widget + widget drag & drop styles moved to /system/styles/quill-editor-custom.css and /system/styles/drag-and-drop.css ---------- */
 /* (.editor-widget, .editor-shell, .editor-actions, .editor-status, .editor-output)
-   That file is linked by system/view/admin/partials/quill-footer.ejs, so the widget
+   That file is linked by system/view/admin/partials/cms-footer.ejs, so the widget
    is styled the same in every theme. Do not duplicate the rules here. */
 
 /* ---------- Responsive ---------- */

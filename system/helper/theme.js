@@ -165,7 +165,7 @@ async function applyThemeController(viewName, locals, context = {}) {
  * @returns {{ req: object, res: object, params: object, query: object, db: object,
  *   label: Function, post: Function, widgets: Function,
  *   models: { label: object, page: object, post: object, user: object, widget: object },
- *   asLogin: Function,
+ *   asLogin: Function, asLoginWidgets: Function,
  *   helpers: { format: object, sanitize: object, slug: object, pagination: object,
  *     navigation: object, label: object, post: object, widgets: object,
  *     editor: object } }}
@@ -198,6 +198,10 @@ function buildThemeContext(req, res) {
     // sebagai inline contenteditable oleh theme view.
     // Global: `return asLogin(dataReturn)`.
     asLogin: editorHelper.asLogin,
+    // Sama seperti `asLogin`, tetapi untuk array baris widget dari
+    // `context.widgets(...)` (target CMS `widgets`, field `title`/`h1`..`h6`/`content`).
+    // Global: `await asLoginWidgets(widgets, { login, table })`.
+    asLoginWidgets: editorHelper.asLoginWidgets,
     models: {
       label: require('../model/label.model'),
       page: require('../model/page.model'),

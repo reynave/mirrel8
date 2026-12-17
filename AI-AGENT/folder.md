@@ -1,19 +1,25 @@
 server/
 ├── doc/                     # static documentation (*.md, *.html) - free to read/edit
 ├── public/                  # all public assets: css, images, uploads
+│   └── upload/clipboard/    # runtime images pasted into the Quill editor (served at /upload/clipboard; keep README.md)
 ├── system/                  # DO NOT EDIT - core application code
 │   ├── controller/          # api/ (JSON) and web/ (EJS pages)
 │   ├── database/            # schema.sql + setup.js (npm run db:setup)
 │   ├── helper/              # response, jwt, password, slug, theme, label, post, widget, etc.
-│   ├── middleware/          # auth, session, navigation, validate, error
-│   ├── model/               # SQL queries (db, user, page, post, label, widget)
+│   ├── middleware/          # auth, session, navigation, validate, upload (multer), error
+│   ├── model/               # SQL queries (db, user, page, post, label, widget, cms, clipboard)
+│   ├── public/              # system assets served at /system only when logged in
+│   │   ├── js/cms-editor.js        # Editor widgets + widget drag & drop grid
+│   │   ├── styles/quill-editor-custom.css  # Editor widget styles
+│   │   ├── styles/drag-and-drop.css        # Widget grid drag & drop styles
+│   │   └── README.md
 │   ├── router/              # api/ and web/
 │   ├── validation/          # express-validator rule sets
 │   └── view/                # internal system templates (DO NOT EDIT)
 │       └── admin/partials/  # internal partials (DO NOT EDIT; see its README.md)
 │           ├── quill-editor.ejs        # Quill widget, full toolbar (rendered by asLogin for post.content)
 │           ├── contenteditable.ejs     # Inline contenteditable widget (rendered by asLogin for title + h1..h6)
-│           ├── quill-footer.ejs        # Quill CDN assets + posts-editor.js (included by theme views)
+│           ├── cms-footer.ejs        # Quill/Packery/Draggabilly CDN assets + cms-editor.js (included by theme views)
 │           └── README.md         # Explanation of this internal partials folder
 ├── install/                 # /install wizard - DELETE THIS FOLDER WHEN DONE
 ├── themes/
@@ -36,16 +42,24 @@ server/
 EDIT RULES
 - Users only need to touch: themes/controller/**, themes/view/**, public/**, .env
 - Do not edit: system/**, server.js (including system/view/admin/partials/**)
+- `public/upload/clipboard/` holds runtime images uploaded by the Quill editor clipboard paste
+  (`POST /api/v1/uploads/clipboard`). Keep the folder and its `README.md` (runtime files are
+  ignored by `.gitignore`); see `public/upload/clipboard/README.md`.
+- The `clipboard` table logs every editor paste upload: `tableName = 'post'`,
+  `tableField = 'content'`, `tableId = post.id`, `fileName = '<uuid>.<ext>'` (stored clipboard
+  image name), `presence = 1`, `inputBy`/`updateBy` = uploader user id (DDL in
+  `system/database/schema.sql`, model `system/model/clipboard.model.js`).
 - All code and comments must be written in English (JSDoc, inline comments, EJS <%# ... %>
   comments, developer-facing logs/messages). User-facing UI copy and database content may stay
   in Indonesian when the site requires it. Update comments in any file you modify.
-- Theme views include the internal Quill footer only when needed (wrapped in `if (login)`):
-  <%- include('./../../system/view/admin/partials/quill-footer') %>
-  Editor widgets are rendered automatically by `asLogin(dataReturn)`: `post.content` uses the
-  full-toolbar Quill widget (`quill-editor.ejs`), while `post.title` + `post.h1`..`post.h6` use
+- Theme views include the internal CMS footer only when needed (wrapped in `if (login)`):
+  <%- include('./../../system/view/admin/partials/cms-footer') %>
+  Editor widgets are rendered automatically by `asLogin(dataReturn)` for `post` rows and
+  `asLoginWidgets(widgets, { login })` for `context.widgets(...)` rows: `content` uses the
+  full-toolbar Quill widget (`quill-editor.ejs`), while `title` + `h1`..`h6` use
   the inline contenteditable widget (`contenteditable.ejs`, saved with Ctrl+S, no Quill simple
   toolbar). Themes never include or edit those partials and never write `contenteditable` /
-  `mirrel-data-json` markup themselves; views only print `<%- post[field] %>`.
+  `mirrel-data-json` markup themselves; views only print `<%- record[field] %>`.
 - install/ is only used during installation; once finished this folder may be deleted.
 - New page theme: add themes/view/<name>.ejs then fill the
   pages.themes column with that <name> (letters/digits, -, _).

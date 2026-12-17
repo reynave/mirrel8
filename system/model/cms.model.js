@@ -6,7 +6,7 @@ const db = require('./db');
  * Hanya tabel + kolom editor (`fields`) yang terdaftar di sini yang boleh
  * dibaca/diubah lewat endpoint generik. Kolom yang boleh diubah:
  * - `post`   : `content` (editor utama), `title`, `h1`..`h6` (editor ringkas)
- * - `widget` : `content`
+ * - `widget` : `content` (editor utama), `title`, `h1`..`h6` (editor ringkas)
  * - `label`  : `content`
  * Alias bentuk jamak (`posts`, `widgets`, `labels`) diterima supaya view bisa
  * memakai nama yang sama dengan endpoint khususnya
@@ -27,7 +27,7 @@ const TABLES = [
     table: 'widget',
     label: 'Widget',
     aliases: ['widget', 'widgets'],
-    fields: ['content'],
+    fields: ['content', 'title', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
     touchUpdate: true,
   },
   {

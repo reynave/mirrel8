@@ -7,12 +7,12 @@
   <%- include('partials/navbar') %>
 
   <%
-    // Semua data berasal dari satu objek locals milik controller `renderPage`
-    // (page, posts, navigation, breadcrumb, children, pagination) dan langsung
-    // dipakai dengan nama key-nya. Hanya `trail` yang perlu variabel karena
-    // hasil filter itu dipakai dua kali: untuk item dan untuk `trail.length`
-    // (deteksi item terakhir). Landing page dilewati karena sudah diwakili
-    // tautan "Beranda".
+    // All data comes from the single locals object returned by the `renderPage`
+    // controller (page, posts, navigation, breadcrumb, children, pagination) and
+    // is used directly by key name. Only `trail` needs a variable because the
+    // filtered result is used twice: for the items and for `trail.length`
+    // (detecting the last item). The landing page is skipped because it is
+    // already represented by the "Beranda" link.
     const trail = (breadcrumb || []).filter((item, index) => !(index === 0 && Number(item.landingPage) === 1));
   %>
 
@@ -21,7 +21,7 @@
     <section class="page-head">
       <div class="container">
         <nav class="breadcrumb" aria-label="Breadcrumb">
-          <%# Landing page sudah diwakili tautan Beranda, jadi jangan diulang %>
+          <%# The landing page is already represented by the Beranda link, so do not repeat it %>
           <a href="/">Beranda</a>
           <% trail.forEach((item, index) => { %>
             <span aria-hidden="true">/</span>
@@ -39,6 +39,30 @@
         </p>
       </div>
     </section>
+
+
+    <div class="container"> 
+
+      <div class="row" > 
+        
+        <div class="mirrel9-cms-widget-grid" data-mirrel-widget-grid> 
+        
+          <% pagesWidgets.forEach((i) => { %>
+          <div class="col-6" >
+              <div class=" mirrel9-cms-widget-grid-item" data-mirrel-widget-id="<%= i.id %>">
+
+                <% if (login) { %>
+                  <span class="mirrel9-cms-widget-drag-handle" title="Drag to reorder widget" aria-label="Drag to reorder widget">Drag and drop</span>
+                <% } %> 
+                  <div><%- i.title %></div>
+                  <h1><%- i.h1 %></h1>
+              </div>
+              
+          </div>
+          <% }) %>
+        </div>
+      </div>
+    </div>
 
     <section class="page-body">
       <div class="container">
@@ -105,6 +129,11 @@
   </main>
 
   <%- include('partials/footer') %>
+
+  <%# Quill assets are only needed when logged in (asLoginWidgets wraps widget fields in editor widgets). %>
+  <% if (login) { %>
+    <%- include('./../../system/view/admin/partials/cms-footer') %>
+  <% } %>
 </body>
 </html>
 

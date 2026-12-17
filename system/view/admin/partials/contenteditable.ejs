@@ -10,29 +10,31 @@
   `mirrel-data-json` markup themselves.
 
   Locals: `post` (record, for `post.id`), `field` (column name, default `title`),
-  `value` (initial column value). `value` is rendered as sanitized HTML (not
-  EJS-escaped) because the contenteditable element is edited/displayed directly;
-  `post.content`/`post.title`/`post.h1`..`h6` are already run through `cleanHtml`
-  by the CMS API (`system/helper/sanitize.js`).
+  `value` (initial column value), `table` (CMS table alias written to
+  `mirrel-data-json`, default `posts`; widget editors pass `widgets`). `value` is
+  rendered as sanitized HTML (not EJS-escaped) because the contenteditable element
+  is edited/displayed directly; `post.content`/`post.title`/`post.h1`..`h6` are
+  already run through `cleanHtml` by the CMS API (`system/helper/sanitize.js`).
 
   One page may hold many inline editors (title + h1..h6). Therefore the holder
   `id` is UNIQUE + RANDOM per render: `contenteditable-<postId>-<field>-<random>`.
-  posts-editor.js does NOT look up editors by id; it matches
+  cms-editor.js does NOT look up editors by id; it matches
   `data-mirrel-contenteditable` (holder), `[data-mirrel-contenteditable-widget]`
   (wrapper) and `data-inline-status` (message). `mirrel-data-json` contains
   `{ id, table, field }` for the global CMS REST API target
   (`PUT /api/v1/cms/posts/:id` body `{ field, content }` updates that column).
 
   Styles for the widget classes below (.post-inline-editor, .post-inline-widget,
-  .post-inline-status) live in `public/admin/styles/quill-editor-custom.css`;
-  `quill-footer.ejs` links that file (loaded only when login = true).
+  .post-inline-status) live in `system/public/styles/quill-editor-custom.css`;
+  `cms-footer.ejs` links that file (loaded only when login = true).
 %>
 <%
   const fieldName = String(typeof field === 'string' && field ? field : 'title').replace(/[^a-zA-Z0-9_]/g, '') || 'title';
   const initialValue = typeof value === 'string' ? value : String((post && post[fieldName]) || '');
   const postKey = String(post.id == null ? 'x' : post.id).replace(/[^a-zA-Z0-9_-]/g, '');
+  const tableName = /^[a-zA-Z0-9_]+$/.test(String(table == null ? '' : table).trim()) ? String(table).trim() : 'posts';
   const editorId = `contenteditable-${postKey}-${fieldName}-${Math.random().toString(36).slice(2, 10)}`;
-  const placeholder = `Tulis ${fieldName}...`;
+  const placeholder = `Write ${fieldName}...`;
 %>
 
 <span class="post-inline-widget" data-mirrel-contenteditable-widget>
@@ -46,8 +48,8 @@
     data-mirrel-contenteditable
     data-mirrel-editor-field="<%= fieldName %>"
     data-placeholder="<%= placeholder %>"
-    mirrel-data-json="{id: '<%= post.id %>',table: 'posts',field: '<%= fieldName %>'}"
-    title="Tekan Ctrl+S untuk menyimpan <%= fieldName %>"
+    mirrel-data-json="{id: '<%= post.id %>',table: '<%= tableName %>',field: '<%= fieldName %>'}"
+    title="Press Ctrl+S to save <%= fieldName %>"
   ><%- initialValue %></span>
   <span class="muted post-inline-status" role="status" aria-live="polite" data-inline-status></span>
 </span>

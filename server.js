@@ -14,12 +14,16 @@ const db = require('./system/model/db');
 const { formatDate, truncate } = require('./system/helper/format');
 const { cleanText } = require('./system/helper/sanitize');
 const { pageHref, postHref } = require('./system/helper/navigation');
-const { asLogin } = require('./system/helper/editor');
+const { asLogin, asLoginWidgets } = require('./system/helper/editor');
 
-// Global function for theme controllers: parses `dataReturn` and swaps the post
-// editor fields (`content` -> Quill widget; `title`, `h1`..`h6` -> inline
-// contenteditable widget) with internal partial markup only when `login` is true.
+// Global functions for theme controllers:
+// - asLogin(dataReturn): parses `dataReturn` and swaps the post editor fields
+//   (`content` -> Quill widget; `title`, `h1`..`h6` -> inline contenteditable)
+//   with internal partial markup only when `login` is true.
+// - asLoginWidgets(widgets, { login, table }): same swap for `context.widgets(...)`
+//   rows (editor metadata targets the `widgets` CMS alias).
 global.asLogin = asLogin;
+global.asLoginWidgets = asLoginWidgets;
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -57,9 +61,16 @@ app.use(session({
 
 
 // ---------- Static files ----------
-// Script editor di /admin/js sering berubah saat pengembangan: jangan cache lama
-// (maxAge 0 + ETag) agar browser selalu revalidasi dan shortcut/fitur baru langsung terpakai.
-app.use('/admin', express.static(path.join(__dirname, 'public', 'admin'), { maxAge: 0 }));
+// System assets in system/public (editor widget JS/CSS) are served at /system
+// only for logged-in users; guests receive 404, except the public widget grid
+// stylesheet (needed by the guest pages.ejs widget cards too). maxAge 0 + ETag
+// keeps development assets fresh (the browser always revalidates).
+const PUBLIC_SYSTEM_ASSETS = new Set(['/styles/drag-and-drop.css']);
+app.use('/system', (req, res, next) => {
+  if (PUBLIC_SYSTEM_ASSETS.has(req.path)) return next();
+  if (!req.session || !req.session.user) return res.status(404).end();
+  return next();
+}, express.static(path.join(__dirname, 'system', 'public'), { maxAge: 0 }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
 // ---------- Global variables shared with every EJS view ----------

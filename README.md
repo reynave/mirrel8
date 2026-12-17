@@ -29,10 +29,10 @@ server/
 │   └── public/install.css    # Styling wizard (mandiri, bukan public/assets/style.css)
 ├── system/                   # KODE INTI (DO NOT EDIT)
 │   ├── controller/
-│   │   ├── api/              # health, auth, page, post, cms (JSON)
+│   │   ├── api/              # health, auth, page, post, cms, upload (JSON)
 │   │   └── web/              # page (landing `/` + detail), post (list/detail), auth (login)
 │   ├── database/
-│   │   ├── schema.sql        # DDL tabel users_group, users, pages, post, label & widget
+│   │   ├── schema.sql        # DDL tabel users_group, users, pages, post, label, widget & clipboard
 │   │   └── setup.js          # Migrasi + seed data demo (npm run db:setup)
 │   ├── helper/
 │   │   ├── asyncHandler.js   # Wrapper handler async
@@ -54,6 +54,7 @@ server/
 │   │   ├── session.middleware.js # loadSessionUser, requireSessionUser (login web)
 │   │   ├── navigation.middleware.js # res.locals.navigation untuk semua view web
 │   │   ├── validate.middleware.js   # Output express-validator -> error 422
+│   │   ├── upload.middleware.js     # Upload gambar clipboard (multer memoryStorage, field `image`, maks 5 MB)
 │   │   └── error.middleware.js      # Handler 404 & error terpusat
 │   ├── model/
 │   │   ├── db.js             # Connection pool mysql2
@@ -62,21 +63,28 @@ server/
 │   │   ├── post.model.js     # Query tabel post (konten di dalam halaman + pageSlug)
 │   │   ├── label.model.js    # Query tabel label (teks/label UI)
 │   │   ├── widget.model.js   # Query tabel widget (widget global/halaman + pageSlug)
-│   │   └── cms.model.js      # Registry tabel CMS (post/widget/label) untuk editor HTML
+│   │   ├── cms.model.js      # Registry tabel CMS (post/widget/label) untuk editor HTML
+│   │   └── clipboard.model.js # Query tabel clipboard (catatan upload gambar clipboard editor)
 │   ├── router/
 │   │   ├── index.js          # Mount /api/v1 dan halaman web
-│   │   ├── api/              # index, health, auth, page, post, cms router
+│   │   ├── api/              # index, health, auth, page, post, cms, upload router
 │   │   └── web/              # index + auth.router.js (/login, /logout, /akun)
 │   ├── validation/
 │   │   ├── auth.validation.js  # Aturan form login web (POST /login)
 │   │   ├── page.validation.js  # Aturan express-validator endpoint /pages
 │   │   ├── post.validation.js  # Aturan express-validator endpoint /posts
-│   │   └── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
+│   │   ├── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
+│   │   └── upload.validation.js # Aturan express-validator upload clipboard (tableName/tableField/tableId)
+│   ├── public/               # Aset internal sistem (hanya login di /system; drag-and-drop.css publik)
+│   │   ├── js/cms-editor.js # Init admin CMS editors + widget drag & drop grid
+│   │   ├── styles/quill-editor-custom.css # CSS widget editor
+│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (class mirrel9-*)
+│   │   └── README.md         # Penjelasan aset internal sistem
 │   └── view/
 │       └── admin/partials/  # Partial internal (jangan diedit user)
 │           ├── quill-editor.ejs  # Widget Quill toolbar lengkap (post.content, dirender asLogin)
 │           ├── contenteditable.ejs # Widget inline contenteditable (title + h1..h6, dirender asLogin)
-│           ├── quill-footer.ejs  # Aset CDN Quill + init (di-include dari theme view)
+│           ├── cms-footer.ejs  # Aset CDN Quill/Packery/Draggabilly + init (di-include dari theme view)
 │           └── README.md         # Penjelasan isi folder partial internal
 ├── themes/
 │   ├── controller/           # Controller tema (boleh diedit): variable custom per view
@@ -91,18 +99,22 @@ server/
 │       ├── partials/         # head, navbar, footer (sengaja hanya 3)
 │       └── error/404.ejs,500.ejs # Halaman error
 └── public/
-    ├── admin/js/posts-editor.js # Init Quill untuk halaman post
-    ├── admin/styles/quill-editor-custom.css # CSS widget Quill (.editor-widget, .editor-shell, dst)
     ├── assets/style.css      # Styling seluruh halaman
     ├── upload/               # File upload (contoh: photo.jpg)
+    │   └── clipboard/        # Gambar hasil paste editor Quill (runtime, di-ignore git; simpan README.md)
     └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
 ```
 
-Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/admin/styles/quill-editor-custom.css`,
-dan `<script src="/admin/js/posts-editor.js"></script>` ada di
-`system/view/admin/partials/quill-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
-lewat `<%- include('./../../system/view/admin/partials/quill-footer') %>` hanya saat `login = true`
-(tamu tidak memuat aset Quill). Semua partial di `system/view/admin/partials/` adalah file internal
+Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/system/styles/quill-editor-custom.css`,
+dan `<script src="/system/js/cms-editor.js"></script>` ada di
+`system/view/admin/partials/cms-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
+lewat `<%- include('./../../system/view/admin/partials/cms-footer') %>` hanya saat `login = true`
+(tamu tidak memuat aset Quill). CSS grid widget `/system/styles/drag-and-drop.css` (class
+`.mirrel9-cms-widget-*`, tanpa class Bootstrap) di-link dari `themes/view/partials/head.ejs`
+untuk semua pengunjung; `server.js` mengecualikan file CSS tunggal itu dari guard login agar
+kartu widget tamu tetap rapi. File JS/CSS widget lain ada di `system/public/` dan disajikan oleh
+`server.js` di `/system/...` hanya saat session login aktif (tamu mendapat 404); lihat
+`system/public/README.md`. Semua partial di `system/view/admin/partials/` adalah file internal
 system (jangan diedit/dipindah oleh user); lihat `system/view/admin/partials/README.md` untuk
 penjelasannya.
 
@@ -312,11 +324,13 @@ bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global
 
 Halaman detail post (`themes/view/posts.ejs`) memuat **Quill 2.0.3** langsung dari CDN jsDelivr:
 CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
-`/admin/styles/quill-editor-custom.css` (gaya class `.editor-widget`, `.editor-shell`,
+`/system/styles/quill-editor-custom.css` (gaya class `.editor-widget`, `.editor-shell`,
 `.editor-actions`, `.editor-status`, `.editor-output` milik `quill-editor.ejs` serta
-`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`)
-dan `<script src="/admin/js/posts-editor.js">` ada di
-`system/view/admin/partials/quill-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya saat
+`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`),
+link CSS drag & drop `/system/styles/drag-and-drop.css` (class `.mirrel9-cms-widget-*` untuk
+grid widget di `themes/view/pages.ejs`; tanpa class Bootstrap) dan
+`<script src="/system/js/cms-editor.js">` ada di
+`system/view/admin/partials/cms-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya saat
 `login`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
 fallback), jadi gaya editor sama di semua tema tanpa perlu menyalin rules-nya ke `style.css`.
 Field post yang menjadi editor diatur oleh function global `asLogin(dataReturn)`
@@ -342,8 +356,8 @@ lalu memanggil `return asLogin(dataReturn);` (tanpa opsi variant):
   melempar error).
 
 Partial aman di-include berulang untuk banyak post/editor dalam satu halaman. Semua editor
-Quill memakai `TOOLBAR_FULL` di `public/admin/js/posts-editor.js`; placeholder dibaca dari
-`data-quill-placeholder` (`Tulis content...`). Script ini menginisialisasi semua holder
+Quill memakai `TOOLBAR_FULL` di `system/public/js/cms-editor.js`; placeholder dibaca dari
+`data-quill-placeholder` (`Write content...`). Script ini menginisialisasi semua holder
 `[data-mirrel-editor]` dan semua field inline `[data-mirrel-contenteditable]` (plus fallback
 `[contenteditable="true"][mirrel-data-json]`).
 Untuk Quill, tombol (`data-quill-action="save|reset"`) serta status (`data-quill-status`)
@@ -355,6 +369,18 @@ masing-masing lewat REST API CMS global `PUT/GET /api/v1/cms/posts/:id` (body `{
 butuh login admin/editor lewat `/login` atau Bearer token); HTML hasil editor
 (`getSemanticHTML()`) adalah format yang sama dengan kolom `post.content`. CSP dinonaktifkan di
 `server.js`, jadi CDN eksternal tidak perlu allowlist.
+
+Gambar yang di-paste ke editor Quill (screenshot, "Copy image", atau HTML berisi
+`<img src="data:image/...">`/`blob:`) diunggah otomatis oleh `cms-editor.js` ke
+`POST /api/v1/uploads/clipboard` memakai session `/login` (atau Bearer token admin/editor).
+Editor mengirim `tableName=post`, `tableField=content`, dan `tableId=<post.id>` dari metadata
+`mirrel-data-json`; server menyimpan file dengan nama UUID di `public/upload/clipboard/`,
+mencatat satu baris di tabel `clipboard` (`tableName='post'`, `tableField='content'`,
+`tableId=post.id`, `fileName='<uuid>.<ext>'` yaitu nama file gambar clipboard, `presence=1`,
+`inputBy`/`updateBy`=user uploader), lalu URL relatif
+`/upload/clipboard/<uuid>.<ext>` dimasukkan sebagai gambar Quill; URL relatif ini tetap
+dipertahankan `cleanHtml()` saat post disimpan (berbeda dengan `data:` yang dibuang). Kontrak
+lengkap ada di `public/upload/clipboard/README.md`.
 
 | Catatan penting | Keterangan |
 | --- | --- |
@@ -390,6 +416,7 @@ Base URL: `/api/v1`
 | GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) beserta kolom editornya (`fields`) |
 | GET | `/cms/:table/:id` | admin / editor | Ambil satu record CMS untuk editor HTML |
 | PUT | `/cms/:table/:id` | admin / editor | Update satu kolom editor (HTML dibersihkan `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` default `content`) |
+| POST | `/uploads/clipboard` | admin / editor | Upload gambar clipboard untuk editor Quill (`multipart/form-data`: file `image` maks 5 MB, PNG/JPEG/GIF/WebP diverifikasi dari magic bytes, plus `tableName=post`, `tableField=content`, `tableId=<post.id>`); menyimpan file di `public/upload/clipboard/`, menambah baris tabel `clipboard` (`fileName` = nama file `<uuid>.<ext>`), respons `201` berisi `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }` |
 
 Catatan: endpoint `/articles` sudah **dihapus**; seluruh konten dikelola lewat `/posts`.
 
@@ -419,13 +446,34 @@ milik halaman tersebut. Pengunjung juga menerima `404` bila halamannya tidak akt
 Catatan CMS editor (`/cms`): endpoint global untuk editor HTML di halaman web. Tabel yang didukung:
 `post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` mengubah
 satu kolom editor sesuai body `field` (default `content`; string kosong diperbolehkan, HTML
-dibersihkan `cleanHtml()`): tabel `post` menerima `content`, `title`, `h1`..`h6`; tabel
-`widget`/`label` hanya `content`. Field yang tidak didukung untuk tabel tersebut ditolak `422`.
+dibersihkan `cleanHtml()`): tabel `post` dan `widget` menerima `content`, `title`, `h1`..`h6`;
+tabel `label` hanya `content`. Field yang tidak didukung untuk tabel tersebut ditolak `422`.
 Tabel `post`/`widget` ikut memperbarui `updateBy`/`updateDate`. Akses `admin`/`editor`: selain
 `Authorization: Bearer <token>`, endpoint ini menerima **session cookie** hasil `POST /login`
 (middleware `authenticateSessionOrToken`), sehingga tombol **Simpan** pada editor Quill di
 `themes/view/posts.ejs` bisa menyimpan tanpa menaruh JWT di browser. Tabel/ID/field yang tidak
 valid menghasilkan `422`/`404`; tanpa login `401`; role lain `403`.
+
+Catatan upload clipboard (`/uploads`): endpoint `POST /api/v1/uploads/clipboard` khusus gambar yang
+di-paste ke editor Quill. Body `multipart/form-data` dengan satu file di field `image` (ukuran
+maksimal 5 MB; tipe PNG, JPEG, GIF, atau WebP dan isi file diverifikasi lewat magic byte, bukan dari
+nama file/header klien) ditambah field teks `tableName` (wajib `post`/`posts` dinormalisasi
+menjadi `post`, atau `widget`/`widgets` dinormalisasi menjadi `widget`), `tableField` (opsional,
+default dan satu-satunya nilai yang diterima: `content`), dan `tableId` (wajib, `post.id` atau
+`widget.id` yang ada). File disimpan di
+`public/upload/clipboard/<uuid>.<ext>` lalu disajikan sebagai `/upload/clipboard/<uuid>.<ext>`, dan
+setiap upload berhasil menambah satu baris tabel `clipboard`: `tableName='post'` atau `'widget'`,
+`tableField='content'`, `tableId` = id record, `fileName='<uuid>.<ext>'` (nama file hasil upload
+clipboard, sama dengan `filename` di respons), `presence=1` (default), `inputBy`/`updateBy` = id
+user yang login, `publishedDate`/`inputDate`/`updateDate` = `CURRENT_TIMESTAMP` (default). Bila INSERT
+gagal, file yang sudah ditulis dihapus lagi. Respons `201` berisi
+`{ id, url, filename, mime, size }` (`id` = id baris `clipboard`). Akses `admin`/`editor` lewat
+session cookie `/login` atau Bearer token: tanpa login `401`, role lain `403`; field/MIME salah
+atau isi bukan gambar `400`; file lebih dari 5 MB `413`; `tableName`/`tableField`/`tableId` kosong
+atau salah, atau post tidak ditemukan `422`. DDL tabel `clipboard` ada di
+`system/database/schema.sql` (dijalankan ulang dengan aman lewat `npm run db:setup` karena memakai
+`CREATE TABLE IF NOT EXISTS`). File runtime di folder tersebut di-ignore `.gitignore` (folder dan
+`README.md` tetap di-commit). Detail kontrak: `public/upload/clipboard/README.md`.
 
 ### Format response
 
@@ -469,6 +517,12 @@ curl "http://localhost:3000/api/v1/posts?page=1&limit=5&category=berita&search=r
 
 # Post milik satu halaman (relasi pages.id = post.pagesId)
 curl "http://localhost:3000/api/v1/pages/1/posts?limit=20"
+
+# Upload gambar clipboard untuk editor Quill (ganti <TOKEN> dan <POST_ID>)
+curl -X POST http://localhost:3000/api/v1/uploads/clipboard \
+  -H "Authorization: Bearer <TOKEN>" \
+  -F "image=@C:\path\ke\gambar.png;type=image/png" \
+  -F "tableName=post" -F "tableField=content" -F "tableId=<POST_ID>"
 ```
 
 ## Menambah fitur baru
@@ -497,6 +551,11 @@ induknya, lalu paksa filter `pagesId` dari parameter (bukan dari query string).
 - Login website memakai session (`express-session`): cookie `httpOnly`, `sameSite=lax`,
   `secure` di production, session di-regenerate setelah login, `?next=` dibatasi ke path internal.
 - Validasi input memakai `express-validator`.
+- Upload clipboard: hanya role `admin`/`editor`, field `image`, ukuran maksimal 5 MB, tipe gambar
+  diverifikasi dari magic byte, nama file UUID (nama asli dari klien diabaikan), file disimpan
+  di memori sampai lolos validasi, dan `tableName`/`tableField`/`tableId` divalidasi (hanya
+  `post`/`content` dengan `post.id` yang benar-benar ada) sebelum file atau baris `clipboard`
+  ditulis.
 - Konten post disanitasi dengan `sanitize-html` sebelum disimpan.
 - Query SQL selalu memakai parameter binding (anti SQL injection).
 - Error internal tidak membocorkan stack trace saat `NODE_ENV=production`.

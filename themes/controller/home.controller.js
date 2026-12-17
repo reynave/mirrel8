@@ -1,33 +1,34 @@
 /**
- * Theme controller untuk themes/view/home.ejs
+ * Theme controller for themes/view/home.ejs
  *
- * Dipanggil system setiap kali themes/view/home.ejs dirender (termasuk saat
- * database belum siap). `locals` berisi variable bawaan yang sudah disiapkan
- * system; file ini mengembalikan variable yang dipakai view dan menjadi tempat
- * menambah variable custom (termasuk query database manual) tanpa mengubah
- * folder system/.
+ * Called by the system every time themes/view/home.ejs is rendered (including
+ * while the database is not ready yet). `locals` holds the built-in variables
+ * prepared by the system; this file returns the variables used by the view and
+ * is the place to add custom variables (including manual database queries)
+ * without touching the system/ folder.
  *
- * Parameter:
- * - locals  : variable bawaan system -> title, page, theme, databaseError,
+ * Parameters:
+ * - locals  : built-in system variables -> title, page, theme, databaseError,
  *             navigation, posts, breadcrumb, children, pagination
  * - context : { req, res, params, query, db, label, post, widgets, models, helpers }
- *             - db.query(sql, params) -> array baris (mysql2 pool.query)
- *             - label(name, fallback) -> content label dari tabel `label`
- *               (auto-insert bila belum ada; row(name) -> { id, name, content, href },
+ *             - db.query(sql, params) -> array of rows (mysql2 pool.query)
+ *             - label(name, fallback) -> label content from the `label` table
+ *               (auto-inserts when missing; row(name) -> { id, name, content, href },
  *               all() -> { name: content })
- *             - post(key, options) -> satu post (object) by slug URL; otomatis
- *               di-insert dengan slug URL bila belum ada; post.all(options) -> array post
- *             - widgets(category, options) -> array widget aktif untuk category
- *               (otomatis insert widget default bila category belum punya data)
- *             - models.label / page / post / user / widget -> query siap pakai
+ *             - post(key, options) -> one post (object) by URL slug; auto-inserts
+ *               with the URL slug when missing; post.all(options) -> array of posts
+ *             - widgets(category, options) -> array of active widgets for a category
+ *               (auto-inserts a default widget when the category has no data yet)
+ *             - models.label / page / post / user / widget -> ready-to-use queries
  *             - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets
  *
- * Variable global dari res.locals tetap otomatis tersedia di EJS: currentPath,
- * year, appName, formatDate, truncate, plainText, pageHref, postHref,
- * sessionUser, login (true bila session login aktif, false bila tamu).
+ * Global variables from res.locals are still automatically available in EJS:
+ * currentPath, year, appName, formatDate, truncate, plainText, pageHref,
+ * postHref, sessionUser, login (true when a login session is active, false for
+ * guests).
  *
- * Return object digabung ke locals (boleh menimpa nilai bawaan). File ini
- * berjalan di server, jadi perlakukan seperti kode backend biasa.
+ * The returned object is merged into locals (it may override built-in values).
+ * This file runs on the server, so treat it like regular backend code.
  */
 module.exports = async function homeController(locals, context) {
   const {
@@ -38,37 +39,38 @@ module.exports = async function homeController(locals, context) {
     login = Boolean(context.res && context.res.locals && context.res.locals.login),
   } = locals || {};
 
-  // Status login global (res.locals.login dari server.js): true bila session
-  // login website aktif, false bila tamu. Dikembalikan agar tersedia di locals view.
+  // Global login state (res.locals.login from server.js): true when a website
+  // login session is active, false for guests. Returned so it is available in
+  // the view locals.
 
-  // Contoh variable custom (query manual) - hapus komentar untuk memakai:
+  // Example custom variable (manual query) - uncomment to use:
   // const rows = await context.db.query(
   //   'SELECT COUNT(*) AS total FROM `post` WHERE `status` = 1',
   // );
   // const totalPosts = Number(rows[0] ? rows[0].total : 0);
 
-  // Ambil label dari tabel `label` berdasarkan kolom `name`.
-  // Bila `site_name` belum ada, baris otomatis di-insert dengan content 'MIRREL 9'.
-  // Bila fallback tidak diisi (`context.label('site_name')`), content = 'site_name'.
-  // Bila database belum siap, 'MIRREL 9' tetap dikembalikan tanpa insert.
+  // Read a label from the `label` table by its `name` column.
+  // When `site_name` is missing, the row is auto-inserted with content 'MIRREL 9'.
+  // When no fallback is given (`context.label('site_name')`), content = 'site_name'.
+  // When the database is not ready, 'MIRREL 9' is still returned without insert.
   const sample1 = await context.label('site_name', 'MIRREL 9');
   const sample2 = await context.label('site_name2', 'MIRREL 9');
 
-  // Satu post (object): dicari by slug URL (`sampel_post` -> `sampel-post`).
-  // Bila belum ada, post otomatis di-insert dengan slug URL tersebut.
+  // One post (object): looked up by URL slug (`sampel_post` -> `sampel-post`).
+  // When missing, the post is auto-inserted with that URL slug.
   const post = await context.post('sampel_post');
-  // Semua widget aktif dengan category `categories` (array).
-  // Bila category belum ada, satu widget default otomatis di-insert.
+  // All active widgets with category `categories` (array).
+  // When the category has no data yet, one default widget is auto-inserted.
   const widgets = await context.widgets('categories');
 
-  // Variasi lain:
+  // Other variations:
   const site_name = await context.label.row('site_name'); // { id, name, content, href } | null
-  // const semuaLabel = await context.label.all();              // { site_name: '...', ... }
-  // const semuaPost = await context.post.all({ limit: 6, category: 'pengumuman' });
-  // const widgetHalaman = await context.widgets('sidebar', { pagesId: 10 });
+  // const allLabels = await context.label.all();               // { site_name: '...', ... }
+  // const allPosts = await context.post.all({ limit: 6, category: 'pengumuman' });
+  // const pageWidgets = await context.widgets('sidebar', { pagesId: 10 });
 
   return {
-    // Variable bawaan yang dipakai themes/view/home.ejs
+    // Built-in variables used by themes/view/home.ejs
     login,
     title,
     databaseError,
@@ -78,6 +80,6 @@ module.exports = async function homeController(locals, context) {
     sample2,
     site_name,
     post,
-    widgets, 
+    widgets,
   };
 };

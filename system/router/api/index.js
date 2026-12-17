@@ -4,6 +4,7 @@ const authRouter = require('./auth.router');
 const pageRouter = require('./page.router');
 const postRouter = require('./post.router');
 const cmsRouter = require('./cms.router');
+const uploadRouter = require('./upload.router');
 
 const router = express.Router();
 
@@ -12,6 +13,7 @@ router.use('/auth', authRouter);
 router.use('/pages', pageRouter);
 router.use('/posts', postRouter);
 router.use('/cms', cmsRouter);
+router.use('/uploads', uploadRouter);
 
 module.exports = router;
 

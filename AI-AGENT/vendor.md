@@ -1,20 +1,23 @@
-# Quill (version reference)
+# CDN vendor versions (Quill, Packery, Draggabilly)
 
-The post detail page (`themes/view/posts.ejs`) loads Quill 2.0.3 directly from the jsDelivr CDN:
+The post detail page (`themes/view/posts.ejs`) loads Quill 2.0.3 directly from the jsDelivr CDN,
+and the widget grid in `themes/view/pages.ejs` loads Packery 3.0.0 + Draggabilly 3.0.0:
 
 | Asset | Tag in | Version | URL |
 | --- | --- | --- | --- |
-| CSS Snow | `system/view/admin/partials/quill-footer.ejs` | 2.0.3 | https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css |
-| JS core | `system/view/admin/partials/quill-footer.ejs` | 2.0.3 | https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js |
+| CSS Snow | `system/view/admin/partials/cms-footer.ejs` | 2.0.3 | https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css |
+| JS core | `system/view/admin/partials/cms-footer.ejs` | 2.0.3 | https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js |
+| JS layout | `system/view/admin/partials/cms-footer.ejs` | 3.0.0 | https://cdn.jsdelivr.net/npm/packery@3.0.0/dist/packery.pkgd.min.js |
+| JS drag | `system/view/admin/partials/cms-footer.ejs` | 3.0.0 | https://cdn.jsdelivr.net/npm/draggabilly@3.0.0/dist/draggabilly.pkgd.min.js |
 
 Every CDN tag uses a pinned version + SRI `integrity` sha384 + `crossorigin="anonymous"`.
-`system/view/admin/partials/quill-footer.ejs` also loads
-`<script src="/admin/js/posts-editor.js"></script>` and is included at the end of
+`system/view/admin/partials/cms-footer.ejs` also loads
+`<script src="/system/js/cms-editor.js"></script>` and is included at the end of
 `themes/view/posts.ejs` (and the example `themes/view/about.ejs`) through
-`<%- include('./../../system/view/admin/partials/quill-footer') %>`. The footer is an internal
+`<%- include('./../../system/view/admin/partials/cms-footer') %>`. The footer is an internal
 system partial (`system/view/admin/partials/`, do not edit it from a theme). CSP is disabled in
 `server.js` (`contentSecurityPolicy: false`) so external CDNs can be used freely.
-The browser init lives in `public/admin/js/posts-editor.js`: each `[data-mirrel-editor]` holder
+The browser init lives in `system/public/js/cms-editor.js`: each `[data-mirrel-editor]` holder
 (rendered by `system/view/admin/partials/quill-editor.ejs` for `post.content`; unique/random `id`
 `quill-editor-<postId>-<field>-<random>`) carries the initial value of its `field` column (escaped
 by EJS) and `mirrel-data-json="{id, table, field}"`, and uses `TOOLBAR_FULL` in the
@@ -23,7 +26,7 @@ by EJS) and `mirrel-data-json="{id, table, field}"`, and uses `TOOLBAR_FULL` in 
 `contenteditable` widgets (`[data-mirrel-contenteditable]` inside
 `[data-mirrel-contenteditable-widget]`, unique/random `id`
 `contenteditable-<postId>-<field>-<random>`, `mirrel-data-json`, `[data-inline-status]`), and
-`posts-editor.js` saves the focused inline field with Ctrl+S via `PUT /api/v1/cms/posts/:id` body
+`cms-editor.js` saves the focused inline field with Ctrl+S via `PUT /api/v1/cms/posts/:id` body
 `{ field, content }` (no `TOOLBAR_SIMPLE`/`resolveToolbar`). For Quill, the script initialises
 every holder on the page and finds its buttons/status inside the same
 `[data-mirrel-editor-widget]` wrapper; Save writes the `field` column through the same CMS
@@ -31,10 +34,22 @@ endpoint. UMD global name: `Quill`.
 
 There is no locally vendored copy at the moment. To drop the CDN, download
 `quill.js` and `quill.snow.css` into `public/assets/vendor/quill/`, then change the URLs in
-`system/view/admin/partials/quill-footer.ejs` to `/assets/vendor/quill/<file>` (remove
+`system/view/admin/partials/cms-footer.ejs` to `/assets/vendor/quill/<file>` (remove
 `integrity` / `crossorigin` for local files). Never edit the contents of the vendor file. To
-upgrade the version, change the URL + `integrity` in `quill-footer.ejs` (recompute the `sha384`
+upgrade the version, change the URL + `integrity` in `cms-footer.ejs` (recompute the `sha384`
 hash from the new CDN bytes) and update the table above.
+
+Packery + Draggabilly (UMD globals `Packery`, `Draggabilly`) are loaded right after Quill in
+`cms-footer.ejs` for the logged-in widget drag & drop grid in `themes/view/pages.ejs`:
+`[data-mirrel-widget-grid]` contains `.mirrel9-cms-widget-grid-item` cards
+(`.mirrel9-cms-widget-card`) with `data-mirrel-widget-id` and a
+`.mirrel9-cms-widget-drag-handle` badge; their styles live in
+`/system/styles/drag-and-drop.css` (all classes prefixed `mirrel9-cms-widget-`, no Bootstrap
+classes). `cms-editor.js` initializes Packery (`columnWidth: '.mirrel9-cms-widget-grid-item'`,
+`gutter: 12`) and binds each Draggabilly handle; `dragItemPositioned` publishes the new order as
+`{ items: [{ id, position }] }` on `window.mirrelWidgetOrder`, logs it and dispatches the bubbling
+`mirrel:widget-order-change` event. Persisting the order to the server is not implemented yet
+(no reorder REST API), and the status `[data-mirrel-widget-status]` says so.
 
 Runtime notes:
 
@@ -42,8 +57,13 @@ Runtime notes:
 * The editor stores semantic HTML (`quill.getSemanticHTML()`), the same format as the
   `post.content` column (or whichever `title`/`h1`..`h6` column the widget edits), and it passes
   `cleanHtml()` (`system/helper/sanitize.js`).
-* The image button handler uses `http(s)://` URLs (not base64 data URLs) so the URL is not stripped
-  by `cleanHtml()` when the content is saved through the API.
+* The toolbar image button handler uses `http(s)://` URLs (not base64 data URLs) so the URL is not
+  stripped by `cleanHtml()` when the content is saved through the API.
+* Images pasted (or embedded as `data:`/`blob:` in pasted HTML) into the Quill editor are uploaded
+  to `POST /api/v1/uploads/clipboard` (multipart `image`, max 5 MB, PNG/JPEG/GIF/WebP by magic
+  bytes, plus `tableName=post`, `tableField=content`, `tableId=post.id` from the editor
+  `mirrel-data-json`; the server also inserts a `clipboard` row) and inserted as relative
+  `/upload/clipboard/<uuid>.<ext>` URLs. See `public/upload/clipboard/README.md`.
 * CSP is disabled in `server.js`, so there is no allowlist to maintain when loading
   external scripts/styles.
 

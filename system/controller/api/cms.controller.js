@@ -59,8 +59,9 @@ const detail = asyncHandler(async (req, res) => {
  * Body: { content: "<p>HTML...</p>", field?: "content"|"title"|"h1".."h6" }
  *
  * `field` default `content`. Hanya kolom editor yang terdaftar di
- * `cms.model` (`config.fields`) yang boleh diubah; mis. tabel `post` menerima
- * `content`, `title`, `h1`..`h6`, sedangkan `widget`/`label` hanya `content`.
+ * `cms.model` (`config.fields`) yang boleh diubah; mis. tabel `post` dan
+ * `widget` menerima `content`, `title`, `h1`..`h6`, sedangkan `label` hanya
+ * `content`.
  * HTML dibersihkan `cleanHtml()` sebelum disimpan, sama seperti
  * `PUT /api/v1/posts/:id`.
  */

@@ -1,0 +1,122 @@
+/*
+  Widget grid drag & drop styles for `themes/view/pages.ejs`.
+
+  Every class is prefixed with `mirrel9-cms-widget-` so it cannot collide with
+  Bootstrap or ThemeForest theme classes (`.grid`, `.grid-item`, `.card`, `.row`,
+  `.col-*`, `.badge`, etc.). Linked from `themes/view/partials/head.ejs` for every
+  visitor; `server.js` publicly serves this single `/system` stylesheet so guest
+  widget cards keep the same card layout (drag & drop JS stays login-only).
+
+  Colours/radii come from the theme `:root` variables in `/assets/style.css`.
+*/
+
+.mirrel9-cms-widget-grid-scope {
+  width: 100%;
+  max-width: var(--container, 1120px);
+  margin: 0 auto;
+  padding: 48px 24px;
+  box-sizing: border-box;
+}
+
+.mirrel9-cms-widget-grid-status {
+  margin: 0 0 12px;
+  color: var(--text-muted, #5b647a);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.mirrel9-cms-widget-grid-status:empty {
+  display: none;
+}
+
+/* Packery container. */
+.mirrel9-cms-widget-grid {
+  position: relative;
+  width: 100%;
+}
+
+/* Fallback spacing before Packery runs (and for guests without drag & drop). */
+.mirrel9-cms-widget-grid-item + .mirrel9-cms-widget-grid-item {
+  margin-top: 12px;
+}
+
+.mirrel9-cms-widget-grid.mirrel9-cms-widget-grid-ready .mirrel9-cms-widget-grid-item {
+  margin-top: 0;
+}
+
+.mirrel9-cms-widget-grid-item {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.mirrel9-cms-widget-grid .mirrel9-cms-widget-grid-item.is-dragging,
+.mirrel9-cms-widget-grid .mirrel9-cms-widget-grid-item.is-positioning-post-drag {
+  z-index: 1050;
+  opacity: 0.92;
+}
+
+.mirrel9-cms-widget-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dfe3ef);
+  border-radius: var(--radius, 16px);
+  box-shadow: var(--shadow-sm, 0 6px 18px rgba(16, 24, 40, 0.06));
+}
+
+.mirrel9-cms-widget-drag-handle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--primary, #4f46e5);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.mirrel9-cms-widget-drag-handle:hover {
+  background: var(--primary-dark, #4338ca);
+}
+
+.mirrel9-cms-widget-grid .mirrel9-cms-widget-grid-item.is-dragging .mirrel9-cms-widget-drag-handle {
+  cursor: grabbing;
+}
+
+.mirrel9-cms-widget-editors {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mirrel9-cms-widget-grid > .packery-drop-placeholder {
+  outline: 2px dashed var(--primary, #4f46e5);
+  outline-offset: -4px;
+  border-radius: var(--radius, 16px);
+  background-color: rgba(79, 70, 229, 0.08);
+}
+
+@media (max-width: 575.98px) {
+  .mirrel9-cms-widget-grid-scope {
+    padding: 32px 16px;
+  }
+
+  .mirrel9-cms-widget-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .mirrel9-cms-widget-drag-handle {
+    align-self: flex-start;
+  }
+}
+

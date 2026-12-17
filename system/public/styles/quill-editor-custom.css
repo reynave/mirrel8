@@ -6,7 +6,7 @@
   2. Inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`):
      .post-inline-widget, .post-inline-editor, .post-inline-status.
 
-  Loaded automatically by `system/view/admin/partials/quill-footer.ejs` (right after
+  Loaded automatically by `system/view/admin/partials/cms-footer.ejs` (right after
   `quill.snow.css`) so every theme gets the same editor look without copying CSS into
   `public/assets/style.css`. Only loaded when login = true.
 
@@ -69,7 +69,7 @@
   font-size: 0.9rem;
 }
 
-/* Optional debug/output box ([data-quill-output]) written by /admin/js/posts-editor.js */
+/* Optional debug/output box ([data-quill-output]) written by /system/js/cms-editor.js */
 .editor-output {
   margin: 16px 0 0;
   padding: 16px;
@@ -152,4 +152,6 @@
 .post-inline-status:empty {
   display: none;
 }
+
+/* Widget grid drag & drop styles live in `/system/styles/drag-and-drop.css`. */
 

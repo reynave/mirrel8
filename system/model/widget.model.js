@@ -13,7 +13,7 @@ const db = require('./db');
 
 const COLUMNS = [
   'id', 'pagesId', 'category', 'title',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'img', 'href',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img', 'href',
   'content', 'publishedDate', 'sorting', 'status',
   'inputDate', 'updateDate', 'inputBy', 'updateBy',
 ];
@@ -31,7 +31,7 @@ const FROM_WITH_PAGE = '`widget` w LEFT JOIN `pages` pg ON pg.`id` = w.`pagesId`
 
 const INSERT_FIELDS = [
   'pagesId', 'category', 'title',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'img', 'href',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img', 'href',
   'content', 'publishedDate', 'sorting', 'status',
   'inputBy', 'updateBy',
 ];
@@ -156,7 +156,7 @@ async function findById(id) {
 
 /**
  * @param {{ pagesId?: number|null, category?: string, title: string,
- *   h1?: string, h2?: string, h3?: string, h4?: string, h5?: string,
+ *   h1?: string, h2?: string, h3?: string, h4?: string, h5?: string, h6?: string,
  *   img?: string, href?: string, content?: string, publishedDate?: Date|string,
  *   sorting?: number, status?: number, inputBy?: number, updateBy?: number }} data
  * @returns {Promise<object>}
@@ -164,7 +164,12 @@ async function findById(id) {
 async function create(data) {
   const columns = INSERT_FIELDS.map(quote).join(', ');
   const placeholders = INSERT_FIELDS.map(() => '?').join(', ');
-  const params = INSERT_FIELDS.map((field) => (data[field] === undefined ? null : data[field]));
+  // `h6` is NOT NULL without a DB default (like the other heading columns),
+  // so an omitted value falls back to an empty string.
+  const params = INSERT_FIELDS.map((field) => {
+    if (data[field] !== undefined) return data[field];
+    return field === 'h6' ? '' : null;
+  });
 
   const result = await db.query(
     `INSERT INTO \`widget\` (${columns}) VALUES (${placeholders})`,
@@ -202,9 +207,9 @@ async function createIfMissing({
   const safePagesId = pagesId === undefined ? null : pagesId;
   const result = await db.query(
     `INSERT INTO \`widget\` (\`pagesId\`, \`category\`, \`title\`,
-       \`h1\`, \`h2\`, \`h3\`, \`h4\`, \`h5\`, \`img\`, \`href\`, \`content\`,
+       \`h1\`, \`h2\`, \`h3\`, \`h4\`, \`h5\`, \`h6\`, \`img\`, \`href\`, \`content\`,
        \`sorting\`, \`status\`, \`inputBy\`, \`updateBy\`)
-     SELECT ?, ?, ?, ?, '', '', '', '', '', '', ?, ?, ?, ?, ?
+     SELECT ?, ?, ?, ?, '', '', '', '', '', '', '', ?, ?, ?, ?, ?
        FROM DUAL
       WHERE NOT EXISTS (
         SELECT 1 FROM \`widget\` WHERE \`category\` = ? AND \`pagesId\` <=> ?

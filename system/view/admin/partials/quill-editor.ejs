@@ -10,29 +10,32 @@
   include this partial directly.
 
   Locals: `post` (record, for `post.id`), `field` (column name, default `content`),
-  `value` (initial column value, EJS-escaped inside the holder).
+  `value` (initial column value, EJS-escaped inside the holder), `table` (CMS table
+  alias written to `mirrel-data-json`, default `posts`; widget editors pass
+  `widgets`).
 
   One page may hold many editors (every editor field of a post). Therefore the
   holder `id` is UNIQUE + RANDOM per render: the post ID and field name separate
   editors, and the random suffix prevents collisions when the partial is rendered
-  more than once for the same post field. posts-editor.js does NOT look up editors
+  more than once for the same post field. cms-editor.js does NOT look up editors
   by id; it matches `data-mirrel-editor` (holder), `[data-mirrel-editor-widget]`
   (wrapper), `data-quill-action` (buttons) and `data-quill-status` (message).
 
   Initial editor content: `value` is EJS-escaped inside the holder;
-  posts-editor.js reads textContent + mirrel-data-json before Quill initializes.
+  cms-editor.js reads textContent + mirrel-data-json before Quill initializes.
   `mirrel-data-json` contains `{ id, table, field }` for the global CMS REST API
   target (`PUT /api/v1/cms/posts/:id` body `{ field, content }` updates that column).
 
   Styles for the widget classes below (.editor-widget, .editor-shell, .editor-actions,
   .editor-status, .editor-output + Quill Snow overrides) live in
-  `public/admin/styles/quill-editor-custom.css`; `quill-footer.ejs` links that file
+  `system/public/styles/quill-editor-custom.css`; `cms-footer.ejs` links that file
   right after `quill.snow.css` (loaded only when login = true).
 %>
 <%
   const fieldName = String(typeof field === 'string' && field ? field : 'content').replace(/[^a-zA-Z0-9_]/g, '') || 'content';
   const initialValue = typeof value === 'string' ? value : String((post && post.content) || '');
   const postKey = String(post.id == null ? 'x' : post.id).replace(/[^a-zA-Z0-9_-]/g, '');
+  const tableName = /^[a-zA-Z0-9_]+$/.test(String(table == null ? '' : table).trim()) ? String(table).trim() : 'posts';
   const editorId = `quill-editor-${postKey}-${fieldName}-${Math.random().toString(36).slice(2, 10)}`;
 %>
 
@@ -43,13 +46,13 @@
       class="quill-editor"
       data-mirrel-editor
       data-mirrel-editor-field="<%= fieldName %>"
-      data-quill-placeholder="<%= fieldName === 'content' ? 'Tulis konten post di sini...' : 'Tulis ' + fieldName + '...' %>"
-      mirrel-data-json="{id: '<%= post.id %>',table: 'posts',field: '<%= fieldName %>'}"
+      data-quill-placeholder="<%= fieldName === 'content' ? 'Write content here...' : 'Write ' + fieldName + '...' %>"
+      mirrel-data-json="{id: '<%= post.id %>',table: '<%= tableName %>',field: '<%= fieldName %>'}"
     ><%= initialValue %></div>
   </div>
 
   <div class="editor-actions">
-    <button class="btn btn-primary" type="button" data-quill-action="save" title="Simpan ke database (Ctrl+S)">Save</button>
+    <button class="btn btn-primary" type="button" data-quill-action="save" title="Save to database (Ctrl+S)">Save</button>
     <button class="btn btn-reset" type="button" data-quill-action="reset">Reset</button>
     <span class="muted editor-status" role="status" aria-live="polite" data-quill-status></span>
   </div>

@@ -142,12 +142,36 @@ CREATE TABLE IF NOT EXISTS `widget` (
   `h3` MEDIUMTEXT NOT NULL,
   `h4` MEDIUMTEXT NOT NULL,
   `h5` MEDIUMTEXT NOT NULL,
+  `h6` MEDIUMTEXT NOT NULL,
   `img` MEDIUMTEXT NOT NULL,
   `href` VARCHAR(250) NOT NULL,
   `content` MEDIUMTEXT NOT NULL,
   `publishedDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `sorting` SMALLINT(6) NOT NULL DEFAULT 999,
   `status` TINYINT(4) NOT NULL DEFAULT 1,
+  `inputDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `inputBy` INT(11) NOT NULL,
+  `updateDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updateBy` INT(11) NOT NULL,
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ---------------------------------------------------------------------------
+-- Tabel clipboard
+-- Catatan setiap gambar yang di-paste ke editor Quill
+-- (`POST /api/v1/uploads/clipboard`). `tableName` + `tableField` + `tableId`
+-- menunjuk kolom konten pemilik gambar (editor post: `post` / `content` /
+-- `post.id`), dan `fileName` menyimpan nama file gambar clipboard
+-- (`<uuid>.<ext>`). File fisiknya ada di `public/upload/clipboard/`.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `clipboard` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `publishedDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `tableName` VARCHAR(50) NOT NULL DEFAULT '',
+  `tableField` VARCHAR(50) NOT NULL DEFAULT '',
+  `tableId` INT(11) NOT NULL,
+  `fileName` VARCHAR(250) NOT NULL DEFAULT '',
+  `presence` TINYINT(4) NOT NULL DEFAULT 1,
   `inputDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `inputBy` INT(11) NOT NULL,
   `updateDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

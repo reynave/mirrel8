@@ -97,36 +97,64 @@ page shape instead (theme taken from `pages.themes`).
 - `login` is a global boolean (`res.locals.login`, set in `server.js`) available in every
   EJS view; it is also a local in the post shape.
 - `themes/controller/posts.controller.js` ends with `return asLogin(dataReturn);`.
-  `asLogin` is a **global function** defined in `system/helper/editor.js` and registered at
-  `server.js:22` (also `context.asLogin`). When `login = true` and `post` exists it returns a
+  `asLogin` is a **global function** defined in `system/helper/editor.js` and registered in
+  `server.js` (also `context.asLogin`). When `login = true` and `post` exists it returns a
   copy with editor widget markup: `post.content` -> full-toolbar Quill widget
   (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6` ->
   inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`). Guests get
   the original field values. It never mutates the original post and never throws.
+- `themes/controller/pages.controller.js` renders `context.widgets('pagesWidgets')` through
+  `asLoginWidgets(widgets, { login })` (same helper module, global `asLoginWidgets`). When
+  `login = true` every row's `title` and `h1`..`h6` become inline contenteditable widgets and
+  `content` becomes the full Quill widget, with `mirrel-data-json` targeting table `widgets`
+  (`PUT /api/v1/cms/widgets/:id`). Guests get the original values. `themes/view/pages.ejs`
+  prints those fields directly with `<%- %>` (no `if (login)` branch) and includes
+  `cms-footer` only when logged in. Its widget cards are
+  `.mirrel9-cms-widget-grid-item` rows inside `.mirrel9-cms-widget-grid`
+  (`[data-mirrel-widget-grid]`) with `data-mirrel-widget-id`; the card uses
+  `.mirrel9-cms-widget-card` and its fields use `.mirrel9-cms-widget-editors`.
+  When logged in each card gets a `.mirrel9-cms-widget-drag-handle` badge and a
+  `[data-mirrel-widget-status]` line, and `cms-editor.js` reorders them client-side
+  with Packery + Draggabilly (`window.mirrelWidgetOrder`, `mirrel:widget-order-change`
+  event; no server reorder API yet). All classes in this widget block are prefixed
+  `mirrel9-cms-widget-` and avoid Bootstrap classes; their styles live in
+  `/system/styles/drag-and-drop.css`, linked from `partials/head.ejs` for every visitor
+  (`server.js` serves that one `/system` file publicly so guest cards stay styled; drag &
+  drop JS remains login-only).
 - In a view (`themes/view/posts.ejs`): just print the fields - `<%- post.content %>` for the
   Quill editor/article body and `<%- post[field] %>` for `post.title` / `post.h1`..`post.h6`.
   The system replaces those values with widget markup when logged in; guests get the original
   sanitized values. Never write `contenteditable` / `mirrel-data-json` markup in a theme view;
-  `posts-editor.js` saves the focused inline field with `Ctrl+S` to its own column via
+  `cms-editor.js` saves the focused inline field with `Ctrl+S` to its own column via
   `PUT /api/v1/cms/posts/:id` (`{ field, content }`), using no Quill simple toolbar. Include the
   Quill assets only when logged in:
 
 ```ejs
 <% if (typeof login !== 'undefined' && login) { %>
-  <%- include('./../../system/view/admin/partials/quill-footer') %>
+  <%- include('./../../system/view/admin/partials/cms-footer') %>
 <% } %>
 ```
 
-`quill-footer` loads, in order: `quill.snow.css` (CDN), the widget CSS
-`/admin/styles/quill-editor-custom.css` (styles for the `.editor-widget` / `.editor-shell` /
+`cms-footer` loads, in order: `quill.snow.css` (CDN), the widget CSS
+`/system/styles/quill-editor-custom.css` (styles for the `.editor-widget` / `.editor-shell` /
 `.editor-actions` / `.editor-status` classes of `quill-editor.ejs` and `.post-inline-widget` /
-`.post-inline-editor` / `.post-inline-status` of `contenteditable.ejs`), `quill.js` (CDN) and
-`/admin/js/posts-editor.js`. Do not copy those widget rules into `public/assets/style.css`; it
-only provides the `:root` variables the widget CSS reads.
+`.post-inline-editor` / `.post-inline-status` of `contenteditable.ejs`), `quill.js` (CDN),
+Packery 3.0.0 + Draggabilly 3.0.0 (CDN) and `/system/js/cms-editor.js`.
+The widget grid CSS `/system/styles/drag-and-drop.css` (styles for the
+`.mirrel9-cms-widget-grid*` classes in `pages.ejs` plus `.packery-drop-placeholder` and dragging
+states) is linked from `partials/head.ejs` after `/assets/style.css` for every visitor; that one
+`/system` file is served publicly so guest widget cards keep the same layout (drag & drop JS
+stays login-only via `cms-footer`).
+Do not copy those widget rules into `public/assets/style.css`; it only provides the `:root`
+variables the widget CSS reads.
 
 Never include or edit `quill-editor.ejs` or `contenteditable.ejs`; the system injects them
-through `asLogin` for `post.content` and `post.title`/`post.h1`..`post.h6`. See
-`system/view/admin/partials/README.md`.
+through `asLogin` (post rows) and `asLoginWidgets` (widget rows) for `content` and
+`title`/`h1`..`h6`. See `system/view/admin/partials/README.md`. Images pasted into the Quill
+editor are uploaded by `cms-editor.js` to `POST /api/v1/uploads/clipboard` (with
+`tableName=post`/`posts` or `widget`/`widgets`, `tableField=content`, `tableId=record id`) and
+stored in `public/upload/clipboard/` (served as `/upload/clipboard/<uuid>.<ext>`), with one row
+per upload inserted into `clipboard`; see `public/upload/clipboard/README.md`.
 
 ## Global variables (available in every EJS view, no controller needed)
 

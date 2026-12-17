@@ -1,12 +1,18 @@
 /**
- * Editor script for themes/view/posts.ejs (multiple editors per page).
+ * CMS editor script for logged-in admin/editor views (multiple editors per page).
+ *
+ * Handles every editor widget rendered for logged-in users by internal system
+ * partials in views such as themes/view/posts.ejs and themes/view/pages.ejs:
+ * Quill for `content`, inline contenteditable fields, clipboard image uploads
+ * and widget drag & drop ordering.
  *
  * This script is kept out of the view (not inline) and loaded through
- * <script src="/admin/js/posts-editor.js"></script> after the Quill CDN tags in
- * system/view/admin/partials/quill-footer.ejs. It is safe to load on other pages.
+ * <script src="/system/js/cms-editor.js"></script> after the Quill CDN tags in
+ * system/view/admin/partials/cms-footer.ejs (included only when `login` is true).
+ * It is safe to load on other pages.
  *
  * Two kinds of editor are supported, both rendered by internal system partials
- * through `asLogin(dataReturn)`:
+ * through `asLogin(dataReturn)` / `asLoginWidgets(...)`:
  * 1. Quill editors for `post.content` (full toolbar): holders matching
  *    `[data-mirrel-editor]`, `.quill-editor`, or `#quill-editor` (see
  *    system/view/admin/partials/quill-editor.ejs). Initial content is read from
@@ -32,6 +38,32 @@
  * their own `[data-mirrel-contenteditable-widget]` wrapper (with a legacy
  * `.post-field` fallback).
  *
+ * Pasting an image into a Quill editor (screenshot, "Copy image", or rich HTML
+ * with `data:`/`blob:` images) uploads it to the CMS upload REST API:
+ *   POST /api/v1/uploads/clipboard  -> multipart fields `image`, `tableName`,
+ *                                      `tableField`, `tableId` (from the editor
+ *                                      `mirrel-data-json`: table `posts` ->
+ *                                      stored as `post`, table `widgets` ->
+ *                                      stored as `widget`, field `content`,
+ *                                      id = record id)
+ *   Response data: `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }`
+ * Every upload is also recorded in the `clipboard` table (`tableName = 'post'`
+ * or `'widget'`, `tableField = 'content'`, `tableId` = record id). The returned relative URL is
+ * inserted as a Quill image embed; cleanHtml() keeps `/upload/clipboard/...`
+ * image sources when the post is saved.
+ *
+ * Widget drag & drop (`themes/view/pages.ejs`): every `[data-mirrel-widget-grid]`
+ * container is laid out with Packery 3.0.0 (`columnWidth`/`itemSelector:
+ * '.mirrel9-cms-widget-grid-item'`, styles in `/system/styles/drag-and-drop.css`)
+ * and each item with a `.mirrel9-cms-widget-drag-handle` is made draggable with
+ * Draggabilly 3.0.0 (both scripts are loaded by cms-footer.ejs). Items carry
+ * `data-mirrel-widget-id` from the widget row. On `dragItemPositioned` the new
+ * order is collected as `{ items: [{ id, position }] }`, logged to the console,
+ * stored on `window.mirrelWidgetOrder`, and dispatched on the grid as the
+ * bubbling `mirrel:widget-order-change` CustomEvent. Persisting this order to
+ * the server is not implemented yet; the `[data-mirrel-widget-status]` element
+ * reports the local-only result.
+ *
  * Editor HTML uses the same format as the `post.content` column (see cleanHtml
  * in system/helper/sanitize.js). The CMS endpoint accepts the session cookie
  * from /login or the Authorization: Bearer header. Ctrl+S (Cmd+S on macOS)
@@ -43,6 +75,13 @@
 
   const HOLDER_SELECTOR = '[data-mirrel-editor], .quill-editor, #quill-editor';
   const INLINE_SELECTOR = '[data-mirrel-contenteditable], [contenteditable="true"][mirrel-data-json]';
+  const WIDGET_GRID_SELECTOR = '[data-mirrel-widget-grid]';
+  const WIDGET_GRID_ITEM_SELECTOR = '.mirrel9-cms-widget-grid-item';
+  const WIDGET_DRAG_HANDLE_SELECTOR = '.mirrel9-cms-widget-drag-handle';
+
+  // Clipboard image upload endpoint (admin/editor session or Bearer token).
+  const UPLOAD_CLIPBOARD_URL = '/api/v1/uploads/clipboard';
+  const EMBEDDED_IMAGE_SRC_RE = /^(data:image\/|blob:)/i;
 
   // Full toolbar for the only Quill editor (`post.content`, quill-editor.ejs).
   const TOOLBAR_FULL = [
@@ -83,9 +122,15 @@
     return Array.from(document.querySelectorAll(INLINE_SELECTOR));
   }
 
+  /** @returns {HTMLElement[]} widget drag & drop grid containers. */
+  function findWidgetGrids() {
+    return Array.from(document.querySelectorAll(WIDGET_GRID_SELECTOR));
+  }
+
   const holders = findHolders();
   const inlineFields = findInlineFields();
-  if (!holders.length && !inlineFields.length) return;
+  const widgetGrids = findWidgetGrids();
+  if (!holders.length && !inlineFields.length && !widgetGrids.length) return;
 
   /**
    * Find a control belonging to one editor: prefer the selector inside the
@@ -171,6 +216,42 @@
   }
 
   /**
+   * Send one same-origin request to the CMS REST API and return the parsed JSON
+   * envelope. Shared by the CMS save/load calls and clipboard image uploads.
+   *
+   * @param {string} url
+   * @param {RequestInit} options
+   * @returns {Promise<object>} JSON payload { success, message, data }
+   */
+  async function apiRequest(url, options) {
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch (error) {
+      throw new Error('Cannot connect to the server.');
+    }
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      // Response is not JSON (e.g. an error page): fall back to status code.
+    }
+
+    if (!response.ok || !payload || payload.success !== true) {
+      if (response.status === 401) {
+        throw new Error('Please log in as admin/editor via /login first.');
+      }
+      if (response.status === 403) {
+        throw new Error((payload && payload.message) || 'Your role does not have permission to change content.');
+      }
+      throw new Error((payload && payload.message) || `Server responded with HTTP ${response.status}.`);
+    }
+
+    return payload;
+  }
+
+  /**
    * Call the global CMS REST API. The session cookie is sent automatically
    * (same-origin), so users logged in through /login do not need to paste a
    * JWT manually.
@@ -186,7 +267,7 @@
       const label = target
         ? `${target.table || '?'}/${target.id || '?'}.${targetFieldOf(target)}`
         : 'editor';
-      throw new Error(`Metadata mirrel-data-json pada ${label} tidak valid.`);
+      throw new Error(`Invalid mirrel-data-json metadata on ${label}.`);
     }
 
     const options = {
@@ -200,31 +281,77 @@
       options.body = JSON.stringify(body);
     }
 
-    let response;
-    try {
-      response = await fetch(url, options);
-    } catch (error) {
-      throw new Error('Tidak dapat terhubung ke server.');
+    return apiRequest(url, options);
+  }
+
+  /**
+   * Upload one clipboard image (screenshot, copied image, or a pasted
+   * `data:`/`blob:` image) to POST /api/v1/uploads/clipboard. The editor target
+   * metadata is sent as multipart text fields so the server can record the
+   * upload in the `clipboard` table (`tableName` always `post`, `tableField`
+   * `content`, `tableId` = `post.id`). No Content-Type header is set so the
+   * browser adds the multipart boundary itself.
+   *
+   * @param {Blob} file
+   * @param {string} [filename]
+   * @param {{ id: string|number, table: string, field: string }|null} target
+   * @returns {Promise<string>} public URL `/upload/clipboard/<uuid>.<ext>`
+   */
+  async function uploadClipboardImage(file, filename, target) {
+    if (!target || target.id === undefined || target.id === null || String(target.id).trim() === '') {
+      throw new Error('Invalid mirrel-data-json metadata on the editor.');
     }
 
-    let payload = null;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      // Response is not JSON (e.g. an error page): fall back to status code.
+    const rawTable = String(target.table || '').trim().toLowerCase();
+    const tableAliases = { posts: 'post', widgets: 'widget' };
+    const tableName = tableAliases[rawTable] || rawTable;
+
+    const form = new FormData();
+    form.append('image', file, filename || file.name || 'clipboard-image.png');
+    form.append('tableName', tableName);
+    form.append('tableField', targetFieldOf(target));
+    form.append('tableId', String(target.id));
+
+    const payload = await apiRequest(UPLOAD_CLIPBOARD_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      body: form,
+    });
+
+    const url = payload && payload.data ? payload.data.url : '';
+    if (typeof url !== 'string' || !url) {
+      throw new Error('Server did not return an image URL.');
+    }
+    return url;
+  }
+
+  /**
+   * Collect image File objects from a ClipboardEvent (`clipboardData.items` or
+   * `clipboardData.files`). Text/HTML-only pastes return an empty array.
+   *
+   * @param {ClipboardEvent} event
+   * @returns {File[]}
+   */
+  function clipboardImageFiles(event) {
+    const clipboard = event && event.clipboardData;
+    if (!clipboard) return [];
+
+    const files = [];
+    const addImage = (item) => {
+      if (!item || (item.kind && item.kind !== 'file')) return;
+      if (!String(item.type || '').toLowerCase().startsWith('image/')) return;
+      const file = typeof item.getAsFile === 'function' ? item.getAsFile() : item;
+      if (file && !files.includes(file)) files.push(file);
+    };
+
+    if (clipboard.items && clipboard.items.length) {
+      Array.from(clipboard.items).forEach(addImage);
+    } else if (clipboard.files && clipboard.files.length) {
+      Array.from(clipboard.files).forEach(addImage);
     }
 
-    if (!response.ok || !payload || payload.success !== true) {
-      if (response.status === 401) {
-        throw new Error('Silakan login sebagai admin/editor lewat /login terlebih dahulu.');
-      }
-      if (response.status === 403) {
-        throw new Error((payload && payload.message) || 'Role Anda tidak memiliki akses untuk mengubah konten.');
-      }
-      throw new Error((payload && payload.message) || `Server membalas HTTP ${response.status}.`);
-    }
-
-    return payload;
+    return files;
   }
 
   // Quill 2 UMD from jsDelivr exposes the global `Quill`. Inline fields must
@@ -234,7 +361,7 @@
     holders.forEach((holder) => {
       const widget = holder.closest('[data-mirrel-editor-widget]');
       const statusEl = findScoped(widget || document, '[data-quill-status]', 'quill-status');
-      if (statusEl) statusEl.textContent = 'Quill gagal dimuat: periksa koneksi CDN.';
+      if (statusEl) statusEl.textContent = 'Failed to load Quill: check the CDN connection.';
     });
   }
 
@@ -278,7 +405,7 @@
 
     const quill = new Quill(holder, {
       theme: 'snow',
-      placeholder: String(holder.getAttribute('data-quill-placeholder') || '').trim() || 'Tulis konten post di sini...',
+      placeholder: String(holder.getAttribute('data-quill-placeholder') || '').trim() || 'Write content here...',
       modules: {
         // post.content always uses the full toolbar (quill-editor.ejs).
         toolbar: TOOLBAR_FULL
@@ -308,12 +435,12 @@
     const toolbar = quill.getModule('toolbar');
     if (toolbar && typeof toolbar.addHandler === 'function') {
       toolbar.addHandler('image', () => {
-        const url = window.prompt('URL gambar (https://...)');
+        const url = window.prompt('Image URL (https://...)');
         if (!url) return;
 
         const value = url.trim();
         if (!/^https?:\/\//i.test(value)) {
-          flash('URL gambar harus diawali http:// atau https://');
+          flash('Image URL must start with http:// or https://');
           return;
         }
 
@@ -323,6 +450,147 @@
         quill.setSelection(index + 1, 0, 'silent');
       });
     }
+
+    // Guards concurrent clipboard image uploads for this editor.
+    let isUploadingClipboard = false;
+
+    /** Report the result of one clipboard upload batch through the widget status. */
+    function flashUploadResult(uploaded, lastError) {
+      if (!lastError) {
+        flash(uploaded === 1 ? 'Clipboard image uploaded' : `${uploaded} clipboard images uploaded`);
+        return;
+      }
+      if (uploaded) {
+        flash(`${uploaded} image(s) uploaded, the rest failed: ${lastError.message}`, 6000);
+        return;
+      }
+      flash('Failed to upload image: ' + lastError.message, 6000);
+    }
+
+    /**
+     * Upload clipboard image files to /api/v1/uploads/clipboard, then insert the
+     * returned `/upload/clipboard/...` URLs as Quill image embeds at `index`.
+     *
+     * @param {File[]} files
+     * @param {number} index
+     */
+    async function insertUploadedImages(files, index) {
+      if (isUploadingClipboard) {
+        flash('Wait for the previous image upload to finish...');
+        return;
+      }
+      isUploadingClipboard = true;
+      flash('Uploading clipboard image...', 15000);
+
+      let cursor = Number.isInteger(index) ? Math.max(0, index) : quill.getLength();
+      let uploaded = 0;
+      let lastError = null;
+
+      try {
+        for (const file of files) {
+          try {
+            const url = await uploadClipboardImage(file, undefined, cmsTarget);
+            quill.insertEmbed(cursor, 'image', url, 'user');
+            cursor += 1;
+            uploaded += 1;
+          } catch (error) {
+            lastError = error;
+            console.error('[MIRREL] Clipboard image upload failed:', error);
+          }
+        }
+
+        if (uploaded) quill.setSelection(cursor, 0, 'silent');
+        flashUploadResult(uploaded, lastError);
+      } finally {
+        isUploadingClipboard = false;
+      }
+    }
+
+    /**
+     * Rich HTML pastes (Word, Google Docs, web pages) may embed images as `data:`
+     * or `blob:` URLs, which cleanHtml() strips on save. Upload each embedded
+     * image to the clipboard endpoint and swap its src in the editor delta.
+     */
+    async function uploadEmbeddedDataImages() {
+      if (isUploadingClipboard) return;
+
+      const Delta = quill.getContents().constructor;
+      const targets = [];
+      let offset = 0;
+
+      quill.getContents().ops.forEach((op) => {
+        const insert = op && op.insert;
+        if (insert && typeof insert === 'object' && typeof insert.image === 'string'
+          && EMBEDDED_IMAGE_SRC_RE.test(insert.image)) {
+          targets.push({ index: offset, src: insert.image });
+        }
+        offset += typeof insert === 'string' ? insert.length : 1;
+      });
+
+      if (!targets.length) return;
+
+      isUploadingClipboard = true;
+      flash('Uploading clipboard image...', 15000);
+
+      let uploaded = 0;
+      let lastError = null;
+
+      try {
+        // Replace from the last image to the first so earlier indexes stay valid.
+        for (let i = targets.length - 1; i >= 0; i -= 1) {
+          const target = targets[i];
+          try {
+            let blob = await (await fetch(target.src)).blob();
+            if (!String(blob.type || '').toLowerCase().startsWith('image/')) {
+              const mimeMatch = /^data:(image\/[a-z0-9.+-]+)[;,]/i.exec(target.src);
+              blob = blob.slice(0, blob.size, mimeMatch ? mimeMatch[1].toLowerCase() : 'image/png');
+            }
+
+            const url = await uploadClipboardImage(blob, undefined, cmsTarget);
+            quill.updateContents(
+              new Delta().retain(target.index).delete(1).insert({ image: url }),
+              'user',
+            );
+            uploaded += 1;
+          } catch (error) {
+            lastError = error;
+            console.error('[MIRREL] Embedded clipboard image upload failed:', error);
+          }
+        }
+
+        flashUploadResult(uploaded, lastError);
+      } finally {
+        isUploadingClipboard = false;
+      }
+    }
+
+    // Clipboard paste: images copied from the OS or browser (screenshots,
+    // "Copy image") arrive as image files. Intercept them on `document` in the
+    // capture phase so Quill's own paste handler never sees the binary paste.
+    const onPasteCapture = (event) => {
+      const target = event.target;
+      if (!target || (target !== quill.root && !quill.root.contains(target))) return;
+
+      const files = clipboardImageFiles(event);
+      if (files.length) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const range = quill.getSelection(true);
+        const index = range ? range.index : quill.getLength();
+        insertUploadedImages(files, index);
+        return;
+      }
+
+      // Let Quill paste rich HTML first, then replace embedded data:/blob: images.
+      const html = event.clipboardData && typeof event.clipboardData.getData === 'function'
+        ? event.clipboardData.getData('text/html')
+        : '';
+      if (html && /<img\b[^>]*\bsrc\s*=\s*["']?(?:data:image\/|blob:)/i.test(html)) {
+        window.setTimeout(() => { uploadEmbeddedDataImages(); }, 80);
+      }
+    };
+    document.addEventListener('paste', onPasteCapture, true);
 
     if (initialHtml.trim()) {
       quill.clipboard.dangerouslyPasteHTML(initialHtml);
@@ -347,7 +615,7 @@
 
       if (busy) {
         if (!button.dataset.idleLabel) button.dataset.idleLabel = button.textContent;
-        button.textContent = busyLabel || 'Memproses...';
+        button.textContent = busyLabel || 'Processing...';
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         return;
@@ -370,7 +638,7 @@
 
       const html = currentHtml();
       const field = targetFieldOf(cmsTarget);
-      setBusy(btnSave, true, 'Menyimpan...');
+      setBusy(btnSave, true, 'Saving...');
 
       try {
         const payload = await cmsRequest(cmsTarget, 'PUT', { field, content: html });
@@ -382,10 +650,10 @@
         initialHtml = savedHtml;
         if (savedHtml !== html) setHtml(savedHtml);
         renderOutput(savedHtml);
-        flash('Konten tersimpan ke server');
+        flash('Content saved to server');
       } catch (error) {
         renderOutput(html);
-        flash('Gagal simpan: ' + error.message, 5000);
+        flash('Save failed: ' + error.message, 5000);
       } finally {
         isSaving = false;
         setBusy(btnSave, false);
@@ -398,7 +666,7 @@
 
     if (btnLoad) {
       btnLoad.addEventListener('click', async () => {
-        setBusy(btnLoad, true, 'Memuat...');
+        setBusy(btnLoad, true, 'Loading...');
 
         try {
           const payload = await cmsRequest(cmsTarget, 'GET');
@@ -410,9 +678,9 @@
           setHtml(content);
           initialHtml = content;
           renderOutput(currentHtml());
-          flash('Konten terbaru dimuat dari server');
+          flash('Latest content loaded from server');
         } catch (error) {
-          flash('Gagal muat: ' + error.message, 5000);
+          flash('Load failed: ' + error.message, 5000);
         } finally {
           setBusy(btnLoad, false);
         }
@@ -421,14 +689,14 @@
 
     if (btnReset) {
       btnReset.addEventListener('click', () => {
-        if (!window.confirm('Kembalikan editor ke konten terakhir dari server?')) return;
+        if (!window.confirm('Revert editor to the latest content from the server?')) return;
 
         try {
           setHtml(initialHtml);
           renderOutput(currentHtml());
-          flash('Direset ke konten awal');
+          flash('Reset to initial content');
         } catch (error) {
-          flash('Gagal reset: ' + error.message, 5000);
+          flash('Reset failed: ' + error.message, 5000);
         }
       });
     }
@@ -493,7 +761,7 @@
       if (isSaving) return;
       if (!cmsTarget) {
         setSaveState('error');
-        flash('Gagal simpan: metadata mirrel-data-json tidak valid.', 5000);
+        flash('Save failed: invalid mirrel-data-json metadata.', 5000);
         return;
       }
 
@@ -511,10 +779,10 @@
         // refresh innerHTML when sanitization changed it.
         if (savedHtml !== html) el.innerHTML = savedHtml;
         setSaveState('saved');
-        flash('Tersimpan ke server');
+        flash('Saved to server');
       } catch (error) {
         setSaveState('error');
-        flash('Gagal simpan: ' + error.message, 5000);
+        flash('Save failed: ' + error.message, 5000);
       } finally {
         isSaving = false;
       }
@@ -531,9 +799,82 @@
     return instance;
   }
 
+  /**
+   * Initialize drag & drop ordering for one or more widget grids.
+   *
+   * Each `[data-mirrel-widget-grid]` row is laid out by Packery (full-width
+   * `.mirrel9-cms-widget-grid-item` cards) and each card with a
+   * `.mirrel9-cms-widget-drag-handle` gets a Draggabilly instance. On
+   * `dragItemPositioned` the current layout order is emitted as
+   * `{ items: [{ id, position }] }` for the future REST API; this client-only
+   * stage logs it, stores it on `window.mirrelWidgetOrder`, fires
+   * `mirrel:widget-order-change` on the grid and updates the status element.
+   *
+   * @param {HTMLElement[]} grids
+   */
+  function initWidgetGrids(grids) {
+    grids.forEach((grid) => {
+      // Guest markup has no drag handle: keep the normal stacked card layout.
+      if (!grid.querySelector(WIDGET_DRAG_HANDLE_SELECTOR)) return;
+
+      const scope = grid.closest('[data-mirrel-widget-grid-scope]') || document;
+      const statusEl = scope.querySelector('[data-mirrel-widget-status]');
+      const setStatus = (message) => {
+        if (statusEl) statusEl.textContent = message;
+      };
+
+      const PackeryCtor = window.Packery;
+      const DraggabillyCtor = window.Draggabilly;
+      if (typeof PackeryCtor !== 'function' || typeof DraggabillyCtor !== 'function') {
+        setStatus('Drag and drop assets failed to load: check the CDN connection.');
+        return;
+      }
+
+      grid.classList.add('mirrel9-cms-widget-grid-ready');
+      const pckry = new PackeryCtor(grid, {
+        itemSelector: WIDGET_GRID_ITEM_SELECTOR,
+        columnWidth: WIDGET_GRID_ITEM_SELECTOR,
+        gutter: 12,
+      });
+
+      grid.querySelectorAll(WIDGET_GRID_ITEM_SELECTOR).forEach((item) => {
+        if (!item.querySelector(WIDGET_DRAG_HANDLE_SELECTOR)) return;
+
+        const draggie = new DraggabillyCtor(item, {
+          handle: WIDGET_DRAG_HANDLE_SELECTOR,
+        });
+        pckry.bindDraggabillyEvents(draggie);
+      });
+
+      pckry.on('dragItemPositioned', () => {
+        const order = pckry.getItemElements().map((el, index) => ({
+          id: el.getAttribute('data-mirrel-widget-id') || el.getAttribute('data-id') || '',
+          position: index + 1,
+        }));
+        const payload = { items: order };
+
+        window.mirrelWidgetOrder = payload;
+        grid.dispatchEvent(new CustomEvent('mirrel:widget-order-change', {
+          bubbles: true,
+          detail: payload,
+        }));
+        console.info('[MIRREL] Widget order changed:', payload);
+        setStatus('Widget order updated (not saved to server yet): '
+          + order.map((entry) => `${entry.position}. ${entry.id || '?'}`).join(', '));
+      });
+
+      const relayout = () => {
+        if (typeof pckry.layout === 'function') pckry.layout();
+      };
+      if (document.readyState === 'complete') relayout();
+      else window.addEventListener('load', relayout);
+    });
+  }
+
   // Initialize EVERY editor on the page:
   // - Quill holders (post.content) only when Quill loaded successfully.
   // - Inline contenteditable fields (title + h1..h6) independently of Quill.
+  // - Widget drag & drop grids (Packery + Draggabilly) independently of Quill.
   if (Quill) {
     holders.forEach((holder) => {
       instances.push(initEditor(holder));
@@ -542,6 +883,9 @@
   inlineFields.forEach((el) => {
     inlineInstances.push(initInlineEditor(el));
   });
+  if (widgetGrids.length) {
+    initWidgetGrids(widgetGrids);
+  }
 
   // Ctrl+S (Windows/Linux) or Cmd+S (macOS) saves the active editor and prevents
   // the browser's default "Save Page" dialog. The listener is attached in the

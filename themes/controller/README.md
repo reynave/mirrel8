@@ -14,7 +14,7 @@ Locals shapes and the view side are documented in `themes/view/README.md`; read 
 | File | View | Notes |
 | --- | --- | --- |
 | `home.controller.js` | `themes/view/home.ejs` | example of `context.label`, `context.post`, `context.widgets` |
-| `pages.controller.js` | `themes/view/pages.ejs` | passes the built-in page locals through |
+| `pages.controller.js` | `themes/view/pages.ejs` | passes the built-in page locals through and renders `pagesWidgets` editor fields with `asLoginWidgets` when logged in |
 | `posts.controller.js` | `themes/view/posts.ejs` | ends with `return asLogin(dataReturn);` (see below) |
 | `about.controller.js` | `themes/view/about.ejs` | minimal example (returns only `otherData`) |
 | `README.md` | — | this file |
@@ -80,6 +80,7 @@ per-option details: `AI-AGENT/agent-cms.md` section 4.3.
 | `context.models.label/page/post/user/widget` | ready-made models (see `system/model/*.model.js`). |
 | `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers (see `system/helper/*.js`). |
 | `context.asLogin` | same function as the global `asLogin` (see below). |
+| `context.asLoginWidgets` | same function as the global `asLoginWidgets` (widget rows from `context.widgets(...)`). |
 | `context.req`, `context.res`, `context.params`, `context.query` | Express access, e.g. `query.page`, `query.search`. |
 
 Auto-insert note: `label(...)`, `post('<slug>')`, and `widgets('<category>')` **write to the
@@ -91,12 +92,12 @@ initial content editable later through the `label` / `post` / `widget` tables.
 | Step | File / line |
 | --- | --- |
 | **Definition** | `system/helper/editor.js:93` — `async function asLogin(dataReturn)` |
-| **Export** | `system/helper/editor.js` — `module.exports = { EDITOR_FIELDS, CONTENTEDITABLE_FIELDS, renderEditorWidget, renderContentEditableWidget, asLogin }` |
-| **Global registration** | `server/server.js:17` (`const { asLogin } = require('./system/helper/editor');`) and `server/server.js:22` (`global.asLogin = asLogin;`) |
-| **Why no import is needed** | `global.asLogin` at `server.js:22` makes the bare identifier available in every theme controller, e.g. `themes/controller/posts.controller.js` (`return asLogin(dataReturn);`) |
-| **Alternative access** | `context.asLogin` and `context.helpers.editor.asLogin` (`system/helper/theme.js`) |
-| **Type declaration** | `system/types/globals.d.ts:14` — `declare function asLogin<T>(dataReturn: T): Promise<T>` |
-| **Partial it renders** | `system/view/admin/partials/quill-editor.ejs` for `post.content` (full toolbar) and `system/view/admin/partials/contenteditable.ejs` for `post.title` + `post.h1`..`post.h6` (inline contenteditable); both internal, never edit or include directly. |
+| **Export** | `system/helper/editor.js` — `module.exports = { EDITOR_FIELDS, CONTENTEDITABLE_FIELDS, POST_TABLE, WIDGET_TABLE, renderEditorWidget, renderContentEditableWidget, asLogin, asLoginWidgets }` |
+| **Global registration** | `server/server.js` (`const { asLogin, asLoginWidgets } = require('./system/helper/editor');`, then `global.asLogin = asLogin;` and `global.asLoginWidgets = asLoginWidgets;`) |
+| **Why no import is needed** | `global.asLogin` / `global.asLoginWidgets` make the bare identifiers available in every theme controller, e.g. `themes/controller/posts.controller.js` (`return asLogin(dataReturn);`) and `themes/controller/pages.controller.js` (`await asLoginWidgets(rawPagesWidgets, { login })`) |
+| **Alternative access** | `context.asLogin`, `context.asLoginWidgets`, and `context.helpers.editor.*` (`system/helper/theme.js`) |
+| **Type declaration** | `system/types/globals.d.ts` — `declare function asLogin<T>(dataReturn: T): Promise<T>` and `declare function asLoginWidgets<T>(widgets: T, options?): Promise<T>` |
+| **Partial it renders** | `system/view/admin/partials/quill-editor.ejs` for `content` (full toolbar) and `system/view/admin/partials/contenteditable.ejs` for `title` + `h1`..`h6` (inline contenteditable); both internal, never edit or include directly. The `table` local selects the CMS alias (`posts` or `widgets`). |
 
 Behavior (`system/helper/editor.js`):
 
@@ -120,16 +121,20 @@ asLogin(dataReturn)
   `post.content` uses the complete Quill toolbar (`quill-editor.ejs`), while `post.title` and
   `post.h1`..`post.h6` use the inline contenteditable widget (`contenteditable.ejs`). The theme
   view only prints `<%- post.content %>` and `<%- post[field] %>` - it must not write
-  `contenteditable`/`mirrel-data-json` markup itself. `public/admin/js/posts-editor.js` saves
+  `contenteditable`/`mirrel-data-json` markup itself. `system/public/js/cms-editor.js` saves
   the focused inline field with Ctrl+S (no Quill simple toolbar).
 - Every editor target carries `mirrel-data-json="{id, table, field}"`; Quill's Save/Load
   buttons and inline Ctrl+S call `PUT/GET /api/v1/cms/posts/:id` (`PUT` body
-  `{ field, content }`) so each editor writes to its own column.
+  `{ field, content }`) so each editor writes to its own column. Images pasted into the Quill
+  editor are uploaded to `POST /api/v1/uploads/clipboard` (the editor sends `tableName=post`,
+  `tableField=content`, `tableId=post.id` from the same metadata; the server inserts a `clipboard`
+  row) and inserted as relative `/upload/clipboard/<uuid>.<ext>` URLs (see
+  `public/upload/clipboard/README.md`).
 - The original `post` object is never mutated.
 - Returned `post` fields (widget markup when logged in) are used for both the HTML render and
   `?data=json`.
 - The view renders `<%- post.content %>` (Quill widget when logged in) and includes
-  `system/view/admin/partials/quill-footer` only when `login` is true - see
+  `system/view/admin/partials/cms-footer` only when `login` is true - see
   `themes/view/README.md` and `system/view/admin/partials/README.md`.
 
 Typical pattern (`themes/controller/posts.controller.js`):
@@ -139,6 +144,23 @@ const dataReturn = { title, post, posts, page, related, search, category,
                      pagination, navigation, login };
 return asLogin(dataReturn);   // post.content = Quill; title + h1..h6 = contenteditable widgets
 ```
+
+Widget rows (`context.widgets(...)`) use `asLoginWidgets` instead:
+
+```js
+const rawPagesWidgets = await context.widgets('pagesWidgets');
+const pagesWidgets = await asLoginWidgets(rawPagesWidgets, { login });
+// login false -> original rows; login true -> title/h1..h6 inline contenteditable,
+// content full Quill widget, all targets save via PUT /api/v1/cms/widgets/:id
+```
+
+- `asLoginWidgets(widgets, { login, table })` returns the array unchanged when `login` is
+  false, never mutates the original rows, and on partial render failure returns the original
+  array + warning (never throws). `table` defaults to the `widgets` CMS alias; the view prints
+  `<%- item.title %>`, `<%- item.h1 %>`..`<%- item.h6 %>` and `<%- item.content %>` and includes
+  `cms-footer` only when `login` is true (see `themes/view/pages.ejs`).
+- `cms.model.js` allows `widget`/`widgets` to update `content`, `title`, `h1`..`h6`; the `widget`
+  table has `h1`..`h6` columns (selected by `widget.model.js`).
 
 ## Examples
 
@@ -193,5 +215,5 @@ function intended for controllers is `asLogin`.
 - `AI-AGENT/folder.md` — folder tree and edit rules.
 - `system/helper/theme.js` — `applyThemeController`, `buildThemeContext`, `loadThemeController`.
 - `system/helper/editor.js` — `asLogin` / `renderEditorWidget` / `renderContentEditableWidget`.
-- `system/view/admin/partials/README.md` — editor partials (`quill-editor.ejs`, `contenteditable.ejs`, `quill-footer.ejs`) and how `asLogin` is wired.
+- `system/view/admin/partials/README.md` — editor partials (`quill-editor.ejs`, `contenteditable.ejs`, `cms-footer.ejs`) and how `asLogin` is wired.
 

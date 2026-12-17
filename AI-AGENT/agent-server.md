@@ -33,7 +33,7 @@ An agent working here must keep all three layers consistent, secure, and predict
 | Validation | `express-validator` | ^7.3.2 | Rules live in `system/validation/*.validation.js`, result handled by `system/middleware/validate.middleware.js` |
 | Security | `helmet` ^8.2.0, `cors` ^2.8.6, `sanitize-html` ^2.18.2 | - | `helmet` security headers only; CSP intentionally disabled (`contentSecurityPolicy: false` in `server.js`) so views can load any external CDN (Bootstrap CSS, Quill CSS/JS, fonts, images, embed iframes) with no allowlist; no `<meta>` CSP in views |
 | Config | `dotenv` | ^17.4.2 | Loaded by `server.js` and `system/database/setup.js` |
-| Upload | `multer` | ^2.2.0 | Installed but **not wired anywhere yet** (no upload route/controller) |
+| Upload | `multer` | ^2.2.0 | `memoryStorage` in `system/middleware/upload.middleware.js`, wired to `POST /api/v1/uploads/clipboard` (single field `image` + `tableName`/`tableField`/`tableId`, 5 MB, PNG/JPEG/GIF/WebP by magic bytes; inserts a `clipboard` row) for the Quill editor clipboard paste; see `public/upload/clipboard/README.md` |
 | Dev | `nodemon` | ^3.1.14 | `npm run dev` |
 
 There is **no automated test suite** and no linter/build step. `npm test` is a placeholder that
@@ -137,13 +137,16 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   `<meta>` CSP to a view.
 * Third-party assets are written directly as markup with pinned version + SRI `integrity`:
   Quill 2.0.3 CSS Snow (`quill.snow.css`), the Quill JS (`quill.js`),
-  `<link rel="stylesheet" href="/admin/styles/quill-editor-custom.css">` (widget classes from
+  `<link rel="stylesheet" href="/system/styles/quill-editor-custom.css">` (widget classes from
   `quill-editor.ejs`: `.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`,
   `.editor-output`, and from `contenteditable.ejs`: `.post-inline-widget`, `.post-inline-editor`,
-  `.post-inline-status`) and `<script src="/admin/js/posts-editor.js"></script>` live in
-  `system/view/admin/partials/quill-footer.ejs` (internal system partial), which
+  `.post-inline-status`) and `<script src="/system/js/cms-editor.js"></script>` live in
+  `system/view/admin/partials/cms-footer.ejs` (internal system partial). The widget grid CSS
+  `/system/styles/drag-and-drop.css` (`.mirrel9-cms-widget-*` classes for `themes/view/pages.ejs`)
+  is linked from `themes/view/partials/head.ejs` for all visitors; `server.js` serves that single
+  `/system` file publicly so guest widget cards keep their layout. `cms-footer.ejs`, which
   `themes/view/posts.ejs` includes at the end of `<body>` via
-  `<%- include('./../../system/view/admin/partials/quill-footer') %>` (no inline script) only when
+  `<%- include('./../../system/view/admin/partials/cms-footer') %>` (no inline script) only when
   `login` is true. `asLogin` replaces every editable post field when the request is logged in (so
   the HTML page and `?data=json` both carry the widgets; guests keep the raw values):
   `post.content` uses `system/view/admin/partials/quill-editor.ejs` (full toolbar), and
@@ -158,7 +161,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   A library can be vendored under `public/assets/vendor/` when an offline copy is
   wanted. Prefer explicit `https://` URLs for external assets.
 * Upgrade a library by editing its `<script>`/`<link>` tag
-  (`system/view/admin/partials/quill-footer.ejs` for Quill, `partials/head.ejs` for Bootstrap) and
+  (`system/view/admin/partials/cms-footer.ejs` for Quill, `partials/head.ejs` for Bootstrap) and
   recomputing the `sha384` `integrity` hash in the same change — a stale hash makes the browser
   reject the file.
 * If CSP is ever re-enabled, remember: Quill loads its Snow CSS from jsDelivr and post content may
@@ -206,7 +209,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | --- | --- | --- |
 | `server.js` | Bootstrap: dotenv, helmet, cors, body parsers, static, global view locals, routers, 404/error handlers, DB ping, graceful shutdown | changing global middleware, static config, startup/shutdown behavior |
 | `system/router/index.js` | Mounts `/api/v1` and `/` | adding a whole new route group |
-| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/cms` | adding a new API resource |
+| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/cms`, `/uploads` | adding a new API resource |
 | `system/router/web/index.js` | `/`, `/:pageSlug`, `/:pageSlug/:postSlug`, `/post`, `/post/:slug`, legacy `/p/:url` + `/artikel` redirects, mounts `loadSessionUser`, `loadNavigation`, and `auth.router.js` (before the catch-all) | adding a public page |
 | `system/router/web/auth.router.js` | `GET /login`, `POST /login`, `POST /logout`, `GET /akun` (session guard) | login/logout/session-protected page routes |
 | `system/validation/auth.validation.js` | `loginRules` for the website login form (read via `validationResult` in the web controller, not the 422 middleware) | login form validation |
@@ -215,17 +218,21 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/router/api/post.router.js` | The 5 `/posts` routes only, one line each, no validator chains inline | adding/changing a post route |
 | `system/validation/post.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/posts` | changing post request validation |
 | `system/router/api/cms.router.js` | The `/cms` routes only (`GET /`, `GET /:table/:id`, `PUT /:table/:id`); all protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a CMS editor route |
+| `system/router/api/upload.router.js` | The `/uploads` routes only (`POST /clipboard`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; runs `uploadClipboardImage` (multer) -> `clipboardRules` -> `validate` -> `uploadController.clipboard` | adding/changing an editor upload route |
 | `system/validation/cms.validation.js` | `recordParamRules` (`:table` alias whitelist + numeric `:id`), `updateRules` (`content` required string, empty allowed) | changing CMS editor validation |
-| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts, post CRUD, CMS content editor) | API behavior changes |
+| `system/validation/upload.validation.js` | `TABLE_NAMES` (`post`, `posts`, `widget`, `widgets`), `TABLE_FIELDS` (`content`), `clipboardRules` (multipart text fields `tableName`, optional `tableField`, integer `tableId` >= 1; runs after multer) | changing clipboard upload validation |
+| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts, post CRUD, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
 | `system/controller/web/*` | Built-in SSR handlers only: `web.controller.js` (landing `/`, page detail, legacy redirect, post list/detail) plus auth handlers (`auth.controller.js`) for login/logout/account. Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
 | `system/model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
 | `system/model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
 | `system/model/page.model.js` | `findAll`, `findById`, `findBySlug`, `findByUrl`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, `urlExists`, `slugExists`, `hasChildren` | page (`pages` table) queries |
 | `system/model/post.model.js` | `findAll`, `findById`, `findBySlug(slug, { pagesId })`, `countByPage`, `create`, `update`, `remove`, `slugExists`; every SELECT joins `pages.slug AS pageSlug` | post (`post` table) queries |
 | `system/model/label.model.js` | `findAll`, `findById`, `findByName`, `createIfMissing`, `fillEmptyContent` (`label` table: `id`, `name`, `content`, `href`) | label queries |
-| `system/model/widget.model.js` | `findAll`, `findByCategory(category, { status, pagesId })`, `findById`, `create`, `update`, `remove`; every SELECT joins `pages.slug AS pageSlug` | widget (`widget` table) queries |
-| `system/model/cms.model.js` | Table registry/aliases + editable columns (`fields`): `post/posts` -> `content`, `title`, `h1`..`h6`; `widget/widgets` + `label/labels` -> `content`; `resolveTable`, `resolveField(table, field)` (empty -> `content`), `findById`, `updateField(table, id, field, content, userId)` (one column + `updateBy`/`updateDate` for post/widget), `updateContent` (wrapper for the `content` column) | CMS editor content queries |
+| `system/model/widget.model.js` | `findAll`, `findByCategory(category, { status, pagesId })`, `findById`, `create`, `update`, `remove`; columns include `h1`..`h6`, `title`, `content`; every SELECT joins `pages.slug AS pageSlug` | widget (`widget` table) queries |
+| `system/model/cms.model.js` | Table registry/aliases + editable columns (`fields`): `post/posts` and `widget/widgets` -> `content`, `title`, `h1`..`h6`; `label/labels` -> `content`; `resolveTable`, `resolveField(table, field)` (empty -> `content`), `findById`, `updateField(table, id, field, content, userId)` (one column + `updateBy`/`updateDate` for post/widget), `updateContent` (wrapper for the `content` column) | CMS editor content queries |
+| `system/model/clipboard.model.js` | `create({ tableName, tableField, tableId, fileName, inputBy, updateBy })` (INSERT into `clipboard`, DB defaults for `publishedDate`/`presence`/`inputDate`/`updateDate`) and `findById` | clipboard upload log queries |
 | `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from `/login`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
+| `system/middleware/upload.middleware.js` | `MAX_FILE_SIZE` (5 MB) and `uploadClipboardImage` (multer `memoryStorage`, single field `image`, image MIME filter for PNG/JPEG/GIF/WebP, multer `LIMIT_FILE_SIZE` -> `HttpError(413)`, wrong field/count/other -> `HttpError(400)`) | clipboard image upload rules |
 | `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
 | `system/middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
 | `system/middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
@@ -238,7 +245,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/label.js` | `get(name, fallback = '')` -> `content`; missing row is auto-inserted with `content` = `fallback` (or `name` when fallback empty), blank content is filled with that default, DB error returns default without insert. `row(name)` -> full row or null, `all()` -> `{ name: content }` or `{}` on DB error. Exposed as callable `context.label` (alias `context.helpers.label`), with `.get`, `.row`, `.all` | label lookup + auto-seed rules |
 | `system/helper/post.js` | `post(key, options)` -> one post object or `null`; default key is a URL slug (exact slug, then `slugify(key)`); if missing, auto-inserts a default post with that slug (`title` = key, `h1` = title, `status` = 1, `pagesId` = 0). Numeric / `by: 'id'` -> `post.id` (read only), `by: 'category'` -> first matching category (read only), default `status = 1`, optional `pagesId`; DB error -> `null`. `post.all(options)` -> array of posts (`postModel.findAll`, default `status = 1`, DB error -> `[]`). Exposed as callable `context.post` (alias `context.helpers.post`) | theme controller post lookup/auto-insert |
 | `system/helper/widget.js` | `widgets(category = '', options = {})` -> array of active (`status = 1`) widget rows for that `category` (`WHERE category = ?`), ordered `sorting ASC, id ASC`; a non-empty category with no rows auto-inserts one default widget (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) and returns it in the array; empty category = all active widgets; options `{ status, pagesId }` (`pagesId` also includes global widgets with `pagesId IS NULL`); DB error -> `[]`. Exposed as callable `context.widgets` (alias `context.helpers.widgets`, `.all`) | theme controller widget lookup/auto-insert |
-| `system/helper/editor.js` | `EDITOR_FIELDS` = `content`, `title`, `h1`..`h6`; `CONTENTEDITABLE_FIELDS` = `title`, `h1`..`h6`; `renderEditorWidget(post, { field })` -> full-toolbar Quill widget HTML (locals `post`, `field`, `value`; `quill-editor.ejs`); `renderContentEditableWidget(post, { field })` -> inline contenteditable widget HTML (locals `post`, `field`, `value`; `contenteditable.ejs`); `asLogin(dataReturn)` -> theme controller locals for view/JSON: when `dataReturn.login` is true and `dataReturn.post` exists returns a copy with every editable field replaced by its widget markup (`post.content` -> Quill, `post.title`/`post.h1`..`h6` -> contenteditable); when `login` is false / no post returns `dataReturn` unchanged (original field values, no mutation); render failure -> `dataReturn` unchanged + warning, never throws. Registered as `global.asLogin` in `server.js` and exposed as `context.asLogin` / `context.helpers.editor.asLogin` | login-gated editor widgets for post fields |
+| `system/helper/editor.js` | `EDITOR_FIELDS` = `content`, `title`, `h1`..`h6`; `CONTENTEDITABLE_FIELDS` = `title`, `h1`..`h6`; `POST_TABLE` = `posts`; `WIDGET_TABLE` = `widgets`; `renderEditorWidget(post, { field, table })` -> full-toolbar Quill widget HTML (locals `post`, `field`, `value`, `table`; `quill-editor.ejs`); `renderContentEditableWidget(post, { field, table })` -> inline contenteditable widget HTML (locals `post`, `field`, `value`, `table`; `contenteditable.ejs`); `asLogin(dataReturn)` -> theme controller locals for view/JSON: when `dataReturn.login` is true and `dataReturn.post` exists returns a copy with every editable field replaced by its widget markup (`post.content` -> Quill, `post.title`/`post.h1`..`h6` -> contenteditable, metadata table `posts`); `asLoginWidgets(widgets, { login, table })` -> same conversion for an array of widget rows (metadata table `widgets`, original array returned when `login` false / empty / render failure); never mutates the original rows, never throws. Registered as `global.asLogin` / `global.asLoginWidgets` in `server.js` and exposed as `context.asLogin` / `context.asLoginWidgets` / `context.helpers.editor.*` | login-gated editor widgets for post and widget fields |
 | `system/helper/theme.js` | `resolvePageView(theme, viewsDir)`, `DEFAULT_PAGE_VIEW`, `pageViewExists` (`pages.themes` -> view name); `applyThemeController(view, locals, context)` + `buildThemeContext(req, res)` for `themes/controller/<view>.controller.js` | page template resolution + theme controller loading |
 | `system/helper/request.js` | `wantsJsonData(req)` -> `true` when the web request has `?data=json` | JSON data mode for page routes + JSON 404/500 |
 | `system/helper/jwt.js` | `signToken`, `verifyToken`, `getExpiresIn` | token payload/expiry |
@@ -246,13 +253,15 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/format.js` | `formatDate`, `truncate` (used by views) | display formatting |
 | `system/helper/asyncHandler.js` | Promise rejection -> `next(error)` | never change behavior lightly |
 | `system/helper/httpError.js` | `HttpError(statusCode, message, errors)` | new status classes |
-| `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `asLogin` (`asLogin(dataReturn)` -> replaces `post.content` with full-toolbar Quill widget markup and `post.title`/`h1..h6` with inline contenteditable widget markup when `dataReturn.login` is true, otherwise returns `dataReturn` unchanged; also global `asLogin(dataReturn)`), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`, `editor`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
+| `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `asLogin` (`asLogin(dataReturn)` -> replaces `post.content` with full-toolbar Quill widget markup and `post.title`/`h1..h6` with inline contenteditable widget markup when `dataReturn.login` is true, otherwise returns `dataReturn` unchanged; also global `asLogin(dataReturn)`), `asLoginWidgets` (`asLoginWidgets(widgets, { login, table })` -> same conversion for widget rows, metadata table `widgets`; also global `asLoginWidgets`), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`, `editor`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
 | `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer`); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail), `themes/view/auth/` (login, account) | UI changes |
 | `public/assets/style.css` | Styling for the public site (theme `:root` variables live here) | UI changes |
-| `public/admin/styles/quill-editor-custom.css` | Styles for the internal editor widget classes: Quill widget (`.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` + Snow overrides from `quill-editor.ejs`) and inline contenteditable widget (`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` from `contenteditable.ejs`). Linked by `system/view/admin/partials/quill-footer.ejs` after `quill.snow.css`; uses `var(--..., fallback)` from the theme `:root` | widget look (system asset) |
-| `system/view/admin/partials/` | Internal system partials (do not edit): `quill-editor.ejs` (full-toolbar widget rendered by `asLogin` for `post.content`), `contenteditable.ejs` (inline contenteditable widget rendered by `asLogin` for `post.title` + `post.h1`..`h6`), `quill-footer.ejs` (pinned Quill 2.0.3 CSS + JS CDN tags with SRI, widget CSS `<link href="/admin/styles/quill-editor-custom.css">` and `<script src="/admin/js/posts-editor.js"></script>`; included at the end of `themes/view/posts.ejs` via `<%- include('./../../system/view/admin/partials/quill-footer') %>` only when `login` is true), `README.md` (folder explanation) | core maintainer only |
-| `public/admin/js/posts-editor.js` | Browser init for the post editors: initialises every `[data-mirrel-editor]` holder on the page (`post.content`, full `TOOLBAR_FULL`, id unique/random `quill-editor-<postId>-<field>-<random>` via `system/view/admin/partials/quill-editor.ejs`, rendered by `asLogin`) and every `[data-mirrel-contenteditable]` inline field (`post.title` + `post.h1`..`h6`, rendered by `system/view/admin/partials/contenteditable.ejs` inside a `[data-mirrel-contenteditable-widget]` wrapper). Initial Quill HTML comes from holder textContent; `mirrel-data-json` metadata `{ id, table, field }` (`readEditorMeta()`, `field` defaults to `content`). Per-widget Save/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id` (`PUT` body `{ field, content }`, response read from `payload.data[field]`); inline fields show status via `[data-inline-status]` in their wrapper; Ctrl+S/Cmd+S saves the active Quill or inline editor, no inline script; loaded by `system/view/admin/partials/quill-footer.ejs` after the Quill CDN tag | editor behaviour on the posts page |
-| `system/database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label`, `widget` (no `articles`) | schema changes |
+| `public/upload/clipboard/` | Runtime folder for images pasted into the Quill editor (UUID names written by `upload.controller.js`, served at `/upload/clipboard/<uuid>.<ext>`; runtime files ignored by `.gitignore`, folder + `README.md` kept). Contract documented in `public/upload/clipboard/README.md` | core maintainer only (keep folder + README) |
+| `system/public/styles/quill-editor-custom.css` | Styles for the internal editor widget classes: Quill widget (`.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` + Snow overrides from `quill-editor.ejs`) and inline contenteditable widget (`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` from `contenteditable.ejs`). Linked by `system/view/admin/partials/cms-footer.ejs` after `quill.snow.css`; uses `var(--..., fallback)` from the theme `:root` | widget look (system asset) |
+| `system/public/styles/drag-and-drop.css` | Styles for the widget grid drag & drop markup in `themes/view/pages.ejs`: `.mirrel9-cms-widget-grid-scope`, `.mirrel9-cms-widget-grid`, `.mirrel9-cms-widget-grid-item`, `.mirrel9-cms-widget-card`, `.mirrel9-cms-widget-drag-handle`, `.mirrel9-cms-widget-editors`, `.mirrel9-cms-widget-grid-status`, `.packery-drop-placeholder` and dragging states. Every class is prefixed `mirrel9-` and replaces Bootstrap/ThemeForest classes (`.grid-item`, `.drag-handle`, `.row`, `.col-*`, `.card`, `.badge`, etc.); linked from `themes/view/partials/head.ejs` for all visitors (public `/system` file, see static assets note); uses `var(--..., fallback)` from the theme `:root` | widget drag & drop look (system asset) |
+| `system/view/admin/partials/` | Internal system partials (do not edit): `quill-editor.ejs` (full-toolbar widget rendered by `asLogin` / `asLoginWidgets` for `content`), `contenteditable.ejs` (inline contenteditable widget rendered by `asLogin` / `asLoginWidgets` for `title` + `h1`..`h6`), `cms-footer.ejs` (pinned Quill 2.0.3 CSS + JS CDN tags with SRI, widget CSS `<link href="/system/styles/quill-editor-custom.css">` and `<script src="/system/js/cms-editor.js"></script>`; included at the end of `themes/view/posts.ejs` and `themes/view/pages.ejs` via `<%- include('./../../system/view/admin/partials/cms-footer') %>` only when `login` is true), `README.md` (folder explanation) | core maintainer only |
+| `system/public/js/cms-editor.js` | Browser init for logged-in admin/editor CMS widgets (post and widget rows): initialises every `[data-mirrel-editor]` holder on the page (`content`, full `TOOLBAR_FULL`, id unique/random `quill-editor-<id>-<field>-<random>` via `system/view/admin/partials/quill-editor.ejs`, rendered by `asLogin` / `asLoginWidgets`) and every `[data-mirrel-contenteditable]` inline field (`title` + `h1`..`h6`, rendered by `system/view/admin/partials/contenteditable.ejs` inside a `[data-mirrel-contenteditable-widget]` wrapper). Initial Quill HTML comes from holder textContent; `mirrel-data-json` metadata `{ id, table, field }` (`readEditorMeta()`, `field` defaults to `content`). Per-widget Save/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id` (`PUT` body `{ field, content }`, response read from `payload.data[field]`); inline fields show status via `[data-inline-status]` in their wrapper; Ctrl+S/Cmd+S saves the active Quill or inline editor, no inline script; clipboard image paste: a capture-phase `paste` listener on `document` (editor root only) uploads image files and pasted HTML `data:`/`blob:` images through `POST /api/v1/uploads/clipboard` (multipart fields `image`, `tableName` (editor aliases `posts` -> `post`, `widgets` -> `widget`), `tableField` (editor field, `content` for Quill), `tableId` (record id) built from `mirrel-data-json`; no manual `Content-Type` header, `isUploadingClipboard` guard) and inserts the returned relative `/upload/clipboard/<uuid>.<ext>` URL as a Quill image embed (`cleanHtml()` keeps relative image URLs, strips `data:`); toolbar image button still prompts for an `http(s)://` URL; loaded by `system/view/admin/partials/cms-footer.ejs` after the Quill CDN tag | editor behaviour on the posts/pages views |
+| `system/database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label`, `widget`, `clipboard` (no `articles`) | schema changes |
 | `system/database/setup.js` | `npm run db:setup` / `db:reset`: schema + demo users/pages/posts (`widget` stays empty) | seed changes |
 | `install/**` | Self-contained installation wizard (see section 11) | installer work only |
 | `.env` / `.env.example` | Runtime configuration | new env vars (document both) |
@@ -495,12 +504,42 @@ Notes:
   the all-rows lookup used by the helper. Every SELECT joins `pages.slug AS pageSlug`.
 * `widget` has no unique key besides `id`, so there is no `slugExists()` helper.
 
+### `clipboard`
+
+Log of every image pasted into the Quill post editor (`POST /api/v1/uploads/clipboard`).
+DDL lives in `system/database/schema.sql` (also present in the root `mirrel9_db.sql` dump);
+accessed through `system/model/clipboard.model.js` (`create`, `findById`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INT(11) AI | PK |
+| `publishedDate` | DATETIME | defaults to `CURRENT_TIMESTAMP` |
+| `tableName` | VARCHAR(50) | owner table, `'post'` or `'widget'` for editor pastes (`posts`/`widgets` aliases normalized to `post`/`widget`) |
+| `tableField` | VARCHAR(50) | owner column, always `'content'` (default `'content'`) |
+| `tableId` | INT(11) | `post.id` or `widget.id` that owns the pasted image |
+| `fileName` | VARCHAR(250) | stored clipboard image name `<uuid>.<ext>` (same as response `filename`), default `''` |
+| `presence` | TINYINT(4) | defaults to `1` |
+| `inputDate` | DATETIME | defaults to `CURRENT_TIMESTAMP` |
+| `inputBy` | INT(11) | `req.user.id` of the uploader |
+| `updateDate` | DATETIME | defaults to `CURRENT_TIMESTAMP` |
+| `updateBy` | INT(11) | same as `inputBy` on insert |
+
+Notes:
+* The model only sends `tableName`, `tableField`, `tableId`, `fileName`, `inputBy`, `updateBy` on
+  INSERT so the date columns and `presence` use their DB defaults.
+* The physical file is stored separately in `public/upload/clipboard/<uuid>.<ext>` and its stored
+  name (`<uuid>.<ext>`, never the client filename) is kept in `fileName`. See
+  `public/upload/clipboard/README.md`.
+* No cleanup/rotation yet: deleting a post (or removing an image from the editor) leaves the
+  `clipboard` row and the file behind until removed manually.
+
 ---
 
 ## 9. REST API contract (`/api/v1`)
 
-Auth header for protected routes: `Authorization: Bearer <token>`. `/cms/*` also accepts the website
-session cookie from `POST /login` via `authenticateSessionOrToken` (Bearer is checked first when present).
+Auth header for protected routes: `Authorization: Bearer <token>`. `/cms/*` and `/uploads/*` also
+accept the website session cookie from `POST /login` via `authenticateSessionOrToken` (Bearer is
+checked first when present).
 
 | Method | Path | Access | Behavior / validation |
 | --- | --- | --- | --- |
@@ -523,6 +562,7 @@ session cookie from `POST /login` via `authenticateSessionOrToken` (Bearer is ch
 | GET | `/cms` | `admin`, `editor` (Bearer or session) | Supported CMS content tables and aliases (`post/posts`, `widget/widgets`, `label/labels`) |
 | GET | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | One record from a whitelisted CMS content table; unsupported table -> 422, missing id -> 404 |
 | PUT | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | Body `{ content, field? }` (`content` required string, empty string allowed; `field` default `content`, must be whitelisted for the table, e.g. `post`: `content`, `title`, `h1`..`h6` -> else 422); only that column is updated, sanitized with `cleanHtml()`; `post`/`widget` also update `updateBy`/`updateDate` |
+| POST | `/uploads/clipboard` | `admin`, `editor` (Bearer or session) | `multipart/form-data`: one file in field `image` (<= 5 MB; PNG/JPEG/GIF/WebP verified by magic bytes) + text fields `tableName` (`post`/`posts`, required), `tableField` (optional, only `content`), `tableId` (existing `post.id`, required); stores `<uuid>.<ext>` in `public/upload/clipboard/`, inserts a `clipboard` row (`tableName='post'`, `tableField='content'`, `tableId=post.id`, `fileName='<uuid>.<ext>'`, `presence=1`, `inputBy`/`updateBy=req.user.id`, timestamps by DB default) and returns `201` with `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }` (`id` = clipboard row id); `400` wrong field/MIME/fake image, `413` oversize, `422` invalid/missing `tableName`/`tableField`/`tableId` or unknown post |
 
 Semantics worth remembering:
 
@@ -575,14 +615,53 @@ CMS editor endpoints (`/cms`, generic content update):
   table -> 422. `GET /cms/:table/:id` returns the row (`SELECT *`), missing -> 404. `GET /cms` lists
   the tables with their editable `fields`.
 * `PUT /cms/:table/:id` requires body `{ "content": "...", "field"?: "..." }` (`content` is a string,
-  empty string allowed; `field` defaults to `content` and must be allowed for the table: `post`
-  accepts `content`, `title`, `h1`..`h6`; `widget`/`label` only `content`; otherwise 422). Only that
+  empty string allowed; `field` defaults to `content` and must be allowed for the table: `post` and
+  `widget` accept `content`, `title`, `h1`..`h6`; `label` only `content`; otherwise 422). Only that
   column is updated after `cleanHtml()`. `post`/`widget` rows also set `updateBy = req.user.id`
   and `updateDate = NOW()`; `label` has no audit columns.
 * Auth uses `authenticateSessionOrToken`: if an `Authorization: Bearer` header exists it follows the
   normal JWT path; otherwise it reads `req.session.user` (from `POST /login`), re-loads the user from
   the database, then `authorize('admin','editor')` enforces the role. This powers the Quill editor
   buttons in `themes/view/posts.ejs` (`[data-mirrel-editor][mirrel-data-json]` -> `/api/v1/cms/posts/:id`).
+
+Upload endpoint (`/uploads`, clipboard images for the Quill editor):
+
+* `POST /api/v1/uploads/clipboard` is the only upload route. It uses the same
+  `authenticateSessionOrToken` + `authorize('admin','editor')` gate as `/cms/*` (session cookie from
+  `POST /login` or Bearer JWT), so the browser editor works without putting a JWT in the page.
+* Request is `multipart/form-data` with exactly one file in the field `image` (max 5 MB) plus the
+  text fields `tableName` (required: `post`/`posts` normalized to `post`, or `widget`/`widgets`
+  normalized to `widget`), `tableField` (optional, default `content`, only `content` accepted) and
+  `tableId` (required: `post.id` / `widget.id` of an existing record). Multer parses the text fields and the file first
+  (`system/middleware/upload.middleware.js`, `memoryStorage`, MIME filter
+  `image/png|jpeg|gif|webp`); `clipboardRules` (`system/validation/upload.validation.js`) +
+  `validate` then return `422` for missing/invalid `tableName`/`tableField`/`tableId`, and the
+  controller returns `422` (`Post/Widget (tableId) tidak ditemukan`) when the owner row does not exist.
+  `upload.controller.js` re-checks the real file signature (magic bytes) before writing anything.
+* Nothing is written for `422`/`400`: the post check and magic-byte check run before the file is
+  stored.
+* The stored filename is `<crypto.randomUUID()>.<ext>` where the extension comes from the detected
+  signature (`png`, `jpg`, `gif`, `webp`) - client filenames/extensions are ignored. Files are
+  written to `public/upload/clipboard/`, served by the existing `express.static(public)` at
+  `/upload/clipboard/<uuid>.<ext>`.
+* After the file is written, `clipboardModel.create()` (`system/model/clipboard.model.js`) inserts
+  one row into `clipboard`: `tableName='post'`, `tableField='content'`, `tableId=post.id`,
+  `fileName=<uuid>.<ext>` (the stored file name), `presence=1`, `inputBy`/`updateBy=req.user.id`,
+  `publishedDate`/`inputDate`/`updateDate` from
+  DB defaults (`CURRENT_TIMESTAMP`). If the INSERT fails the controller unlinks the stored file and
+  rethrows, so a failed upload leaves neither file nor row.
+* Success: `201` with the standard envelope and `data: { id, url, filename, mime, size }`, where
+  `id` is the new `clipboard` row id and `url` is the relative path
+  `/upload/clipboard/<uuid>.<ext>`. `cleanHtml()` keeps relative image `src` values (only
+  `data:`/`javascript:` schemes are dropped), so saved `post.content` keeps the image.
+* Errors: `400` (no file, wrong field, disallowed MIME, bytes not a valid image), `401` (no auth),
+  `403` (role other than `admin`/`editor`), `413` (larger than 5 MB), `422` (`tableName`/
+  `tableField`/`tableId` missing or invalid, or post not found).
+* The browser side lives in `system/public/js/cms-editor.js`: image files pasted into Quill are
+  intercepted with a capture-phase `paste` listener and uploaded; pasted HTML with `data:`/`blob:`
+  images is uploaded after Quill pastes it. `uploadClipboardImage()` appends `tableName` (`post`),
+  `tableField` (`content`) and `tableId` (`post.id`) from the editor `mirrel-data-json` metadata.
+  Contract details: `public/upload/clipboard/README.md`.
 
 Success envelope (message examples are the Indonesian strings the API really returns):
 
@@ -597,8 +676,9 @@ Error envelope (`"Data yang dikirim tidak valid"` = "The submitted data is inval
 { "success": false, "message": "Data yang dikirim tidak valid", "errors": [{ "field": "title", "location": "body", "message": "Judul wajib diisi" }] }
 ```
 
-Status codes actually produced: `200`, `201` (create/register), `400`, `401`, `403`, `404`, `409`,
-`422`, `423` (locked page), `500`, `503` (database unreachable). JSON 404s are returned when
+Status codes actually produced: `200`, `201` (create/register/upload), `400`, `401`, `403`, `404`,
+`409`, `413` (oversized upload), `422`, `423` (locked page), `500`, `503` (database unreachable).
+JSON 404s are returned when
 `req.path` starts with `/api`; other unknown paths render `themes/view/error/404.ejs`.
 
 Smoke-test examples (Windows PowerShell / curl):
@@ -617,6 +697,9 @@ curl "http://localhost:3000/api/v1/posts?status=all&category=berita&limit=20" -H
 curl -X POST http://localhost:3000/api/v1/posts \
   -H "Content-Type: application/json" -H "Authorization: Bearer <TOKEN>" \
   -d "{\"title\":\"Rilis Versi 9\",\"category\":\"berita\",\"pagesId\":1,\"content\":\"<p>Isi post</p>\"}"
+curl -X POST http://localhost:3000/api/v1/uploads/clipboard \
+  -H "Authorization: Bearer <TOKEN>" -F "image=@C:\path\to\image.png;type=image/png" \
+  -F "tableName=post" -F "tableField=content" -F "tableId=9"
 ```
 
 The Indonesian values in those payloads (`Tentang Kami` = "About Us", `Profil perusahaan` = "Company
@@ -725,15 +808,18 @@ View rules:
   role, loginAt }` (never the password hash), the session id is regenerated on login, and the
   `next` query/body value is limited to internal paths (no `//host`). Protect a page by adding
   `requireSessionUser` to its route. The default store is `MemoryStore`, so sessions die on restart.
-* Static assets live in `public/` and are served from `/` (e.g.
-  `public/admin/js/posts-editor.js` initialises Quill for `posts.ejs`). CSP is disabled in
+* Static assets live in `public/` and are served from `/`; login-only system assets live in
+  `system/public/` and are served at `/system/...` (guests get `404`), except the public
+  `/system/styles/drag-and-drop.css` linked from `themes/view/partials/head.ejs`. E.g.
+  `/system/js/cms-editor.js` initialises Quill for `posts.ejs`. CSP is disabled in
   `server.js` (`helmet({ contentSecurityPolicy: false })`) so views can use external CDNs freely;
-  `themes/view/posts.ejs` includes `system/view/admin/partials/quill-footer.ejs`, which holds the
+  `themes/view/posts.ejs` includes `system/view/admin/partials/cms-footer.ejs`, which holds the
   pinned Quill CSS + JS CDN tags (version + SRI) and the init tag; offline copies may be vendored
   under `public/assets/vendor/`.
-* Static caching (`server.js`): `/admin` is served with `maxAge: 0`, every other file under `public/`
-  is served with `maxAge: '1h'` plus an automatic ETag. Consequences: `/admin/**` (editor scripts)
-  always revalidates, while an edited `/assets/...` or `/upload/...` file may still be served from the
+* Static caching (`server.js`): `/system` (login-only system assets) is served with `maxAge: 0`,
+  every other file under `public/` is served with `maxAge: '1h'` plus an automatic ETag.
+  Consequences: `/system/**` (editor scripts) always revalidates, while an edited `/assets/...`
+  or `/upload/...` file may still be served from the
   browser cache for up to 1 hour in development. Use a version query
   (`/assets/css/<name>.css?v=2`) or a hard reload (Ctrl+F5) when verifying asset changes; HTML views
   are never cached by the server.
@@ -797,10 +883,11 @@ Guard rails to preserve:
    return `asLogin(dataReturn)` so `post.content` holds the internal `[data-mirrel-editor]` Quill
    widget (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6`
    hold the inline `[data-mirrel-contenteditable]` widget
-   (`system/view/admin/partials/contenteditable.ejs`; do not edit or include either partial from a
-   theme and do not write `contenteditable` markup in the view), and include
-   `system/view/admin/partials/quill-footer.ejs` at the end of `<body>`:
-   `<%- include('./../../system/view/admin/partials/quill-footer') %>` (same pattern as
+   (`system/view/admin/partials/contenteditable.ejs`) - or pass `context.widgets(...)` rows through
+   `asLoginWidgets(widgets, { login })` for widget editors (metadata table `widgets`); do not edit or
+   include either partial from a theme and do not write `contenteditable` markup in the view - and include
+   `system/view/admin/partials/cms-footer.ejs` at the end of `<body>`:
+   `<%- include('./../../system/view/admin/partials/cms-footer') %>` (same pattern as
    `themes/view/posts.ejs`; it already contains `quill.snow.css`).
 4. Layout per page is data too: set `pages.themes` to the view file name (`home` ->
    `themes/view/home.ejs`); an empty or unknown name falls back to `themes/view/pages.ejs` via
@@ -903,9 +990,14 @@ Additional checks when relevant:
 - [ ] `helmet` stays enabled for its other headers, CSP stays intentionally off
   (`contentSecurityPolicy: false` in `server.js`; no `<meta>` CSP in views), and third-party
   `<script>`/`<link>` tags are written directly with a pinned version + SRI `integrity`
-  (currently Quill 2.0.3 in `system/view/admin/partials/quill-footer.ejs`) or vendored
+  (currently Quill 2.0.3 in `system/view/admin/partials/cms-footer.ejs`) or vendored
   in `public/assets/vendor/`.
 - [ ] Body size limits (`1mb`) and pagination caps preserved.
+- [ ] Uploads: `POST /api/v1/uploads/clipboard` keeps `authorize('admin','editor')`, multer
+  `memoryStorage`, field `image`, the 5 MB limit, the magic-byte re-check in the controller,
+  UUID filenames (never the client filename, stored in `clipboard.fileName`), and the
+  `tableName='post'`/`tableField='content'`/existing-`post` `tableId` checks before anything is
+  written or inserted into `clipboard`.
 - [ ] Errors returned to clients contain no stack traces in production (`NODE_ENV`).
 
 ## 15. Known pitfalls and troubleshooting
@@ -938,11 +1030,15 @@ Additional checks when relevant:
 | `Unknown column 'p.h6' in 'field list'` | older `post` table without `h6` | run `npm run db:setup` (it runs `syncPostSchema`) or `ALTER TABLE post ADD COLUMN h6 MEDIUMTEXT NOT NULL AFTER h5` |
 | `DELETE /pages/:id` answers 409 | the page still has child pages or posts (`post.pagesId`) | move/delete the children or posts first |
 | UTF-8 characters look broken in SQL output | DB/table charset mismatch | keep `utf8mb4` / `utf8mb4_general_ci` as in `schema.sql` |
-| Quill on `/post/:slug` does not render (console: `Quill is not defined` / `Failed to find a valid digest` / toolbar unstyled) | script order broken (`posts-editor.js` before Quill), a CDN file 404s, an SRI `integrity` hash no longer matches the pinned CDN file, the `system/view/admin/partials/quill-footer.ejs` include or the `[data-mirrel-editor]` holder (from `system/view/admin/partials/quill-editor.ejs` rendered by `asLogin`) is missing, the CSS Snow link is missing from `quill-footer.ejs`, or the page is list mode (`post` local is null so the editor section is not rendered) | include `quill-footer.ejs` at the end of `<body>` only when `login` is true, keep the Quill `<script>` before `/admin/js/posts-editor.js` in `quill-footer.ejs`, update URL/version + `integrity` together, open a detail URL such as `/post/<slug>` for the Quill widget, and verify `post.title`/`post.h1`..`h6` come from `asLogin` (`contenteditable.ejs`, `[data-mirrel-contenteditable]`) rather than theme-written markup |
+| Quill on `/post/:slug` does not render (console: `Quill is not defined` / `Failed to find a valid digest` / toolbar unstyled) | script order broken (`cms-editor.js` before Quill), a CDN file 404s, an SRI `integrity` hash no longer matches the pinned CDN file, the `system/view/admin/partials/cms-footer.ejs` include or the `[data-mirrel-editor]` holder (from `system/view/admin/partials/quill-editor.ejs` rendered by `asLogin`) is missing, the CSS Snow link is missing from `cms-footer.ejs`, or the page is list mode (`post` local is null so the editor section is not rendered) | include `cms-footer.ejs` at the end of `<body>` only when `login` is true, keep the Quill `<script>` before `/system/js/cms-editor.js` in `cms-footer.ejs`, update URL/version + `integrity` together, open a detail URL such as `/post/<slug>` for the Quill widget, and verify `post.title`/`post.h1`..`h6` come from `asLogin` (`contenteditable.ejs`, `[data-mirrel-contenteditable]`) rather than theme-written markup |
 | An external CDN asset (Bootstrap CSS, font, iframe) is blocked | a CSP was re-enabled (`Content-Security-Policy` header present) or an `http://` asset is loaded on an HTTPS page | keep `helmet({ contentSecurityPolicy: false })` in `server.js` (or allowlist the URL if you re-enable CSP) and use `https://` URLs |
 | `npm install` / `node server.js` prints `EBADENGINE` or fails on `sanitize-html` | Node is older than 22.12.0; the installed `sanitize-html` 2.18.2 declares `engines.node >= 22.12.0` (`package.json` has no `engines` field, so npm only warns) | install Node 22.12+ (22 LTS or 24 LTS) and check `node -v` |
-| Theme CSS/JS change is not visible in the browser | `public/` static files are cached for 1 hour (`maxAge: '1h'`); only `/admin` uses `maxAge: 0` | hard reload (Ctrl+F5) or append `?v=<n>` to the asset URL in the view |
+| Theme CSS/JS change is not visible in the browser | `public/` static files are cached for 1 hour (`maxAge: '1h'`); only `/system` uses `maxAge: 0` | hard reload (Ctrl+F5) or append `?v=<n>` to the asset URL in the view |
 | Saved content lost its wrapper markup (`div`, `class`) or an `<iframe>` disappeared | `cleanHtml()` allowlist strips those tags/attributes on save (`system/helper/sanitize.js`) | keep layout markup in the EJS view; see `agent-cms.md` section 8.4 |
+| Pasted image disappears after saving | the image was stored as a `data:` URL (older build or direct HTML paste) and `cleanHtml()` stripped it on save | paste again with the current `cms-editor.js` (uploads to `/api/v1/uploads/clipboard`), or upload the file and reference the `/upload/clipboard/...` URL; check the browser console for `[MIRREL] Clipboard image upload failed` |
+| Clipboard upload fails (`401`/`403`/`400`/`413`/`422`) | no `/login` session or Bearer token (`401`), role not `admin`/`editor` (`403`), wrong field/MIME/non-image bytes (`400`), file > 5 MB (`413`), or missing/invalid `tableName`/`tableField`/`tableId` / unknown `post.id` (`422`) | log in as admin/editor, send field `image` with a real PNG/JPEG/GIF/WebP <= 5 MB plus `tableName=post`, `tableField=content`, `tableId=<existing post.id>`; see `public/upload/clipboard/README.md` |
+| `clipboard` table stays empty after a successful upload | running code predates the `clipboard` insert, or the row was inserted elsewhere (check `SELECT * FROM clipboard ORDER BY id DESC`) | the controller inserts one row per successful upload right after writing the file; if the `clipboard` table is missing on an older database, run `npm run db:setup` (schema.sql uses `CREATE TABLE IF NOT EXISTS`) |
+| `/upload/clipboard/<uuid>.<ext>` answers `404` | file was removed, `server/public` static serving changed, or the upload request failed before writing | check `server.js` still serves `public/` at the root and the file exists in `public/upload/clipboard/`; the controller recreates the folder on the next upload |
 
 ## 16. Definition of done (what your final message must contain)
 
@@ -965,6 +1061,7 @@ Errors          : throw new HttpError(status, message[, errors]) inside asyncHan
 Respond         : success(res, data, msg[, meta]) | created(res, data, msg) | fail(res, code, msg[, errors])
 Paginate        : getPagination(req.query, { defaultLimit, maxLimit }) + buildMeta({ page, limit, total })
 Text safety     : cleanText(value) for text, cleanHtml(value) for post HTML
+Upload image    : POST /api/v1/uploads/clipboard (multipart `image` + `tableName=post` + `tableField=content` + `tableId=post.id`, admin/editor, <= 5 MB, magic bytes) -> /upload/clipboard/<uuid>.<ext> + `clipboard` row
 Slug            : uniqueSlug(rawSlug || title, (candidate) => postModel.slugExists(candidate, id))
 Relation        : post.pagesId -> pages.id (validate the page, force the filter from the path)
 Run             : npm run dev | npm start | npm run db:setup
