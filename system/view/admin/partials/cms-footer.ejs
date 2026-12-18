@@ -15,16 +15,15 @@
                                     contenteditable.ejs (.post-inline-widget,
                                     .post-inline-editor, .post-inline-status)
     3. quill.js (CDN)            -> Quill core
-    4. packery.pkgd.min.js (CDN) -> widget grid layout ([data-mirrel-widget-grid])
-    5. draggabilly.pkgd.min.js   -> widget drag handle
-                                    (`.mirrel9-cms-widget-drag-handle`)
+    4. packery.pkgd.min.js (CDN) -> widget grid layout (`.row.grid` + `.grid-item`)
+    5. draggabilly.pkgd.min.js   -> widget drag handle (`.drag-handle`)
     6. cms-editor.js             -> init every [data-mirrel-editor] holder,
                                     [data-mirrel-contenteditable] inline field and
                                     widget drag-and-drop grid
 
-  Widget grid styles (`.mirrel9-cms-widget-*`) live in
-  `/system/styles/drag-and-drop.css`, linked from `themes/view/partials/head.ejs`
-  for every visitor so guest cards stay styled too.
+  Widget grid styles (`.row.grid`, `.grid-item`, `.drag-handle`, drag states) live
+  in `/system/styles/drag-and-drop.css`, linked from
+  `themes/view/partials/head.ejs` for every visitor so guest cards stay styled too.
   Include this partial at the end of <body> only when login is true.
 %>
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
@@ -32,4 +31,4 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/packery@3.0.0/dist/packery.pkgd.min.js" integrity="sha384-cBbRg4ok8tBz0GBY6OlLgHPkpVzWOPLpWhUxZRBplRCoyCncFoArSZyPryj2GIx2" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/draggabilly@3.0.0/dist/draggabilly.pkgd.min.js" integrity="sha384-sIOFgJAHSREC1OX+fyKmFycNmzLEWIUXGBkMwi4PII+pOIqCje0nWs3/9Ot2lbzw" crossorigin="anonymous"></script>
-<script src="/system/js/cms-editor.js?v=20261217-6"></script>
+<script src="/system/js/cms-editor.js?v=20261218-1"></script>

@@ -40,16 +40,17 @@ upgrade the version, change the URL + `integrity` in `cms-footer.ejs` (recompute
 hash from the new CDN bytes) and update the table above.
 
 Packery + Draggabilly (UMD globals `Packery`, `Draggabilly`) are loaded right after Quill in
-`cms-footer.ejs` for the logged-in widget drag & drop grid in `themes/view/pages.ejs`:
-`[data-mirrel-widget-grid]` contains `.mirrel9-cms-widget-grid-item` cards
-(`.mirrel9-cms-widget-card`) with `data-mirrel-widget-id` and a
-`.mirrel9-cms-widget-drag-handle` badge; their styles live in
-`/system/styles/drag-and-drop.css` (all classes prefixed `mirrel9-cms-widget-`, no Bootstrap
-classes). `cms-editor.js` initializes Packery (`columnWidth: '.mirrel9-cms-widget-grid-item'`,
-`gutter: 12`) and binds each Draggabilly handle; `dragItemPositioned` publishes the new order as
-`{ items: [{ id, position }] }` on `window.mirrelWidgetOrder`, logs it and dispatches the bubbling
-`mirrel:widget-order-change` event. Persisting the order to the server is not implemented yet
-(no reorder REST API), and the status `[data-mirrel-widget-status]` says so.
+`cms-footer.ejs` for the logged-in widget drag & drop grid in `themes/view/pages.ejs`: the
+widgets are a Bootstrap `<div class="row grid">` with `<div class="col-6 grid-item"
+data-id="...">` cards and, when logged in, a `<span class="drag-handle">` badge; their styles
+live in `/system/styles/drag-and-drop.css` (also linked for guests; it restores the Bootstrap
+flex row over the theme `.grid { display: grid }`). `cms-editor.js` initializes Packery
+(`itemSelector`/`columnWidth: '.grid-item'`, `gutter: 0` because a Packery gutter would not
+fit two `.col-6` items on one row) and binds each `.drag-handle` with Draggabilly;
+`dragItemPositioned` publishes the new order as `{ items: [{ id, position }] }` on
+`window.mirrelWidgetOrder`, logs it and dispatches the bubbling `mirrel:widget-order-change`
+event. Persisting the order to the server is not implemented yet (no reorder REST API), and
+the optional `[data-mirrel-widget-status]` element says so.
 
 Runtime notes:
 

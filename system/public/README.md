@@ -13,21 +13,19 @@ revalidation.
   paste uploads to `POST /api/v1/uploads/clipboard` (multipart fields `image`,
   `tableName`, `tableField`, `tableId`; files stored in `public/upload/clipboard/`
   and one row inserted into the `clipboard` table, see its `README.md`). It also
-  initializes widget drag & drop ordering on `[data-mirrel-widget-grid]` with
-  Packery + Draggabilly (`.mirrel9-cms-widget-grid-item` +
-  `.mirrel9-cms-widget-drag-handle`, `data-mirrel-widget-id`);
+  initializes widget drag & drop ordering for the `.row.grid` widget grid in
+  `themes/view/pages.ejs`: the parent of every `.grid-item` that has a
+  `.drag-handle` becomes a Packery grid (`itemSelector`/`columnWidth: '.grid-item'`,
+  `gutter: 0`) and each `.drag-handle` gets Draggabilly;
   reordering is client-only for now (`window.mirrelWidgetOrder`, console log,
   `mirrel:widget-order-change` event), server persistence is not implemented yet.
 - `styles/quill-editor-custom.css` - styles for both internal widget partials
   (`quill-editor.ejs` and `contenteditable.ejs`).
-- `styles/drag-and-drop.css` - scoped styles for the widget grid in
-  `themes/view/pages.ejs` (`.mirrel9-cms-widget-grid-scope`,
-  `.mirrel9-cms-widget-grid`, `.mirrel9-cms-widget-grid-item`,
-  `.mirrel9-cms-widget-card`, `.mirrel9-cms-widget-drag-handle`,
-  `.mirrel9-cms-widget-editors`, `.mirrel9-cms-widget-grid-status`,
-  `.packery-drop-placeholder` and dragging states). Publicly served and linked from
-  `themes/view/partials/head.ejs` for all visitors; all classes are prefixed
-  `mirrel9-` so they do not collide with Bootstrap or ThemeForest classes.
+- `styles/drag-and-drop.css` - styles for the widget grid in
+  `themes/view/pages.ejs` (`.row.grid`, `.grid-item`, `.drag-handle`,
+  `.packery-drop-placeholder` and dragging states; it also restores the Bootstrap
+  flex row over the theme `.grid { display: grid }`). Publicly served and linked from
+  `themes/view/partials/head.ejs` for all visitors.
 
 Loaded by `system/view/admin/partials/cms-footer.ejs`, which theme views
 include only when `login` is true. Do not edit or move files in this folder;

@@ -310,7 +310,7 @@ Path mapping:
    write `contenteditable`/`mirrel-data-json` markup in the view. **Print fields directly with `<%-` - do not add an `if (login)` branch around `content`, `title`, or `h1`..`h6`**: `asLogin` / `asLoginWidgets` already returns plain sanitized values for guests and editor markup when logged in, so the same output tag renders both cases. Example (`themes/view/pages.ejs`):
 
    ```ejs
-   <div class="mirrel9-cms-widget-editors">
+   <div class="col-6 grid-item" data-id="<%= i.id %>">
      <div><%- i.title %></div>
      <h1><%- i.h1 %></h1>
    </div>
@@ -326,23 +326,22 @@ Path mapping:
    editor's buttons (`data-quill-action`) and status (`data-quill-status`) inside its
    `[data-mirrel-editor-widget]` wrapper. Guests get the plain values.
 
-   Widget drag & drop (`themes/view/pages.ejs`): each widget card sits in a
-   `[data-mirrel-widget-grid]` container (`.mirrel9-cms-widget-grid`) as
-   `.mirrel9-cms-widget-grid-item` with `data-mirrel-widget-id="<%= i.id %>"`; the
-   card uses `.mirrel9-cms-widget-card` and the fields use
-   `.mirrel9-cms-widget-editors`. Only when `login` is true it also gets a
-   `.mirrel9-cms-widget-drag-handle` badge inside the card and the container has a
-   `[data-mirrel-widget-status]` line. No Bootstrap classes are used in this widget
-   block; its styles live in `/system/styles/drag-and-drop.css`, linked from
-   `themes/view/partials/head.ejs` for every visitor (`server.js` serves that single
-   `/system` file publicly so guest cards stay styled). `cms-footer` loads
-   Packery 3.0.0 + Draggabilly 3.0.0 and `cms-editor.js` initializes the grid
-   (`itemSelector: '.mirrel9-cms-widget-grid-item'`, `columnWidth:
-   '.mirrel9-cms-widget-grid-item'`, `gutter: 12`). On
-   `dragItemPositioned` it emits `{ items: [{ id, position }] }` on
-   `window.mirrelWidgetOrder`, logs to console and dispatches
-   `mirrel:widget-order-change` on the grid; it does **not** save the order to the
-   server yet (no reorder REST API - add one later and call it from that handler).
+   Widget drag & drop (`themes/view/pages.ejs`): the widget list is simple markup
+   (same shape as `editor-test/drag-drop-bostrap.html`) - a Bootstrap
+   `<div class="row grid">` container whose children are
+   `<div class="col-6 grid-item" data-id="<%= i.id %>">` cards. Only when `login` is
+   true each card also gets a `<span class="drag-handle">` badge (guests get no
+   handle, so the grid stays a plain Bootstrap `.col-*` layout). `cms-footer` loads
+   Packery 3.0.0 + Draggabilly 3.0.0 and `cms-editor.js` treats the parent of every
+   `.grid-item` that has a `.drag-handle` as a Packery grid (`itemSelector`/
+   `columnWidth: '.grid-item'`, `gutter: 0` - spacing comes from the Bootstrap
+   column padding plus `padding-bottom` in `/system/styles/drag-and-drop.css`, linked
+   from `themes/view/partials/head.ejs` for every visitor; `server.js` serves that
+   single `/system` file publicly so guest cards stay styled). On `dragItemPositioned`
+   it emits `{ items: [{ id, position }] }` on `window.mirrelWidgetOrder`, logs to
+   console and dispatches `mirrel:widget-order-change` on the grid; it does **not**
+   save the order to the server yet (no reorder REST API - add one later and call it
+   from that handler).
 
 ### Step 4 - Create `themes/controller/<name>.controller.js`
 
@@ -573,9 +572,9 @@ View:
   `.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` of
   `quill-editor.ejs` and `.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` of
   `contenteditable.ejs`; do not duplicate them in `public/assets/style.css`) and
-  `/system/js/cms-editor.js`. The widget grid CSS `/system/styles/drag-and-drop.css` (all
-  `.mirrel9-cms-widget-*` classes of `themes/view/pages.ejs`) is linked from
-  `themes/view/partials/head.ejs` for all visitors (public route). Public pages without an editor do not need this include;
+  `/system/js/cms-editor.js`. The widget grid CSS `/system/styles/drag-and-drop.css` (styles
+  for the `.row.grid` / `.grid-item` / `.drag-handle` markup of `themes/view/pages.ejs`) is
+  linked from `themes/view/partials/head.ejs` for all visitors (public route). Public pages without an editor do not need this include;
   `system/public/js/cms-editor.js` stops by itself when no editor is present.
   `cms-editor.js` initializes every `[data-mirrel-editor]` holder with `TOOLBAR_FULL` and every
   `[data-mirrel-contenteditable]` element as an inline field; Ctrl+S saves the active field

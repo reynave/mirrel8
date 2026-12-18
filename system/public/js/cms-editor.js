@@ -52,17 +52,17 @@
  * inserted as a Quill image embed; cleanHtml() keeps `/upload/clipboard/...`
  * image sources when the post is saved.
  *
- * Widget drag & drop (`themes/view/pages.ejs`): every `[data-mirrel-widget-grid]`
- * container is laid out with Packery 3.0.0 (`columnWidth`/`itemSelector:
- * '.mirrel9-cms-widget-grid-item'`, styles in `/system/styles/drag-and-drop.css`)
- * and each item with a `.mirrel9-cms-widget-drag-handle` is made draggable with
- * Draggabilly 3.0.0 (both scripts are loaded by cms-footer.ejs). Items carry
- * `data-mirrel-widget-id` from the widget row. On `dragItemPositioned` the new
- * order is collected as `{ items: [{ id, position }] }`, logged to the console,
- * stored on `window.mirrelWidgetOrder`, and dispatched on the grid as the
- * bubbling `mirrel:widget-order-change` CustomEvent. Persisting this order to
- * the server is not implemented yet; the `[data-mirrel-widget-status]` element
- * reports the local-only result.
+ * Widget drag & drop (`themes/view/pages.ejs`): the widgets row is a Bootstrap
+ * `.row.grid` whose `.grid-item` children (`.col-6`, `data-id` from the widget
+ * row) are laid out with Packery 3.0.0 (`columnWidth`/`itemSelector:
+ * '.grid-item'`, `gutter: 0`, styles in `/system/styles/drag-and-drop.css`) and
+ * each item with a `.drag-handle` (login-only) is made draggable with
+ * Draggabilly 3.0.0 (both scripts are loaded by cms-footer.ejs). On
+ * `dragItemPositioned` the new order is collected as `{ items: [{ id, position }] }`,
+ * logged to the console, stored on `window.mirrelWidgetOrder`, and dispatched on
+ * the grid as the bubbling `mirrel:widget-order-change` CustomEvent. Persisting
+ * this order to the server is not implemented yet; the optional
+ * `[data-mirrel-widget-status]` element reports the local-only result.
  *
  * Editor HTML uses the same format as the `post.content` column (see cleanHtml
  * in system/helper/sanitize.js). The CMS endpoint accepts the session cookie
@@ -75,9 +75,8 @@
 
   const HOLDER_SELECTOR = '[data-mirrel-editor], .quill-editor, #quill-editor';
   const INLINE_SELECTOR = '[data-mirrel-contenteditable], [contenteditable="true"][mirrel-data-json]';
-  const WIDGET_GRID_SELECTOR = '[data-mirrel-widget-grid]';
-  const WIDGET_GRID_ITEM_SELECTOR = '.mirrel9-cms-widget-grid-item';
-  const WIDGET_DRAG_HANDLE_SELECTOR = '.mirrel9-cms-widget-drag-handle';
+  const WIDGET_GRID_ITEM_SELECTOR = '.grid-item';
+  const WIDGET_DRAG_HANDLE_SELECTOR = '.drag-handle';
 
   // Clipboard image upload endpoint (admin/editor session or Bearer token).
   const UPLOAD_CLIPBOARD_URL = '/api/v1/uploads/clipboard';
@@ -122,9 +121,21 @@
     return Array.from(document.querySelectorAll(INLINE_SELECTOR));
   }
 
-  /** @returns {HTMLElement[]} widget drag & drop grid containers. */
+  /**
+   * Widget drag & drop grids: the parent of every `.grid-item` that renders the
+   * login-only `.drag-handle` (guest markup has no handle, so it is skipped).
+   *
+   * @returns {HTMLElement[]} widget drag & drop grid containers.
+   */
   function findWidgetGrids() {
-    return Array.from(document.querySelectorAll(WIDGET_GRID_SELECTOR));
+    const grids = [];
+    document.querySelectorAll(WIDGET_GRID_ITEM_SELECTOR).forEach((item) => {
+      const grid = item.parentElement;
+      if (!grid || grids.includes(grid)) return;
+      if (!grid.querySelector(WIDGET_DRAG_HANDLE_SELECTOR)) return;
+      grids.push(grid);
+    });
+    return grids;
   }
 
   const holders = findHolders();
@@ -802,9 +813,9 @@
   /**
    * Initialize drag & drop ordering for one or more widget grids.
    *
-   * Each `[data-mirrel-widget-grid]` row is laid out by Packery (full-width
-   * `.mirrel9-cms-widget-grid-item` cards) and each card with a
-   * `.mirrel9-cms-widget-drag-handle` gets a Draggabilly instance. On
+   * `themes/view/pages.ejs` renders the widgets as a Bootstrap `.row.grid`
+   * container whose `.grid-item` children (`.col-6`, `data-id`) are laid out by
+   * Packery and each item with a `.drag-handle` gets a Draggabilly instance. On
    * `dragItemPositioned` the current layout order is emitted as
    * `{ items: [{ id, position }] }` for the future REST API; this client-only
    * stage logs it, stores it on `window.mirrelWidgetOrder`, fires
@@ -830,11 +841,14 @@
         return;
       }
 
-      grid.classList.add('mirrel9-cms-widget-grid-ready');
       const pckry = new PackeryCtor(grid, {
         itemSelector: WIDGET_GRID_ITEM_SELECTOR,
         columnWidth: WIDGET_GRID_ITEM_SELECTOR,
-        gutter: 12,
+        // Spacing comes from the Bootstrap `.row`/`.col-*` gutters (column
+        // padding + item padding-bottom in drag-and-drop.css). A Packery gutter
+        // would round each 50% column up to `columnWidth + gutter`, so two
+        // `.col-6` items would no longer fit on one row.
+        gutter: 0,
       });
 
       grid.querySelectorAll(WIDGET_GRID_ITEM_SELECTOR).forEach((item) => {

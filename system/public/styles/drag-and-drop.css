@@ -1,74 +1,52 @@
 /*
   Widget grid drag & drop styles for `themes/view/pages.ejs`.
 
-  Every class is prefixed with `mirrel9-cms-widget-` so it cannot collide with
-  Bootstrap or ThemeForest theme classes (`.grid`, `.grid-item`, `.card`, `.row`,
-  `.col-*`, `.badge`, etc.). Linked from `themes/view/partials/head.ejs` for every
-  visitor; `server.js` publicly serves this single `/system` stylesheet so guest
-  widget cards keep the same card layout (drag & drop JS stays login-only).
+  Simple markup (same shape as editor-test/drag-drop-bostrap.html):
+
+    <div class="row grid">
+      <div class="col-6 grid-item" data-id="1">
+        <span class="drag-handle">Drag and drop</span>
+        <div>title</div>
+        <h1>h1</h1>
+      </div>
+    </div>
+
+  `row` / `col-*` come from Bootstrap 5 (CSS loaded by themes/view/partials/head.ejs)
+  and the theme `/assets/style.css` also styles `.grid` as a CSS grid, so the rules
+  below restore the Bootstrap flex row for this widget grid, supply the spacing and
+  add the Packery/Draggabilly drag states. Linked from `themes/view/partials/head.ejs`
+  for every visitor; `server.js` publicly serves this single `/system` stylesheet so
+  guest widget cards keep the same layout (drag & drop JS stays login-only).
 
   Colours/radii come from the theme `:root` variables in `/assets/style.css`.
 */
 
-.mirrel9-cms-widget-grid-scope {
-  width: 100%;
-  max-width: var(--container, 1120px);
-  margin: 0 auto;
-  padding: 48px 24px;
-  box-sizing: border-box;
-}
-
-.mirrel9-cms-widget-grid-status {
-  margin: 0 0 12px;
-  color: var(--text-muted, #5b647a);
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-
-.mirrel9-cms-widget-grid-status:empty {
-  display: none;
-}
-
-/* Packery container. */
-.mirrel9-cms-widget-grid {
+/* Theme `.grid` sets `display: grid; gap: 24px`; the widget grid needs the
+   Bootstrap `.row` flex layout so `.col-6` items wrap two per row for guests and
+   before Packery runs. `position: relative` anchors the absolute Packery items. */
+.row.grid {
   position: relative;
-  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
 }
 
-/* Fallback spacing before Packery runs (and for guests without drag & drop). */
-.mirrel9-cms-widget-grid-item + .mirrel9-cms-widget-grid-item {
-  margin-top: 12px;
-}
-
-.mirrel9-cms-widget-grid.mirrel9-cms-widget-grid-ready .mirrel9-cms-widget-grid-item {
-  margin-top: 0;
-}
-
-.mirrel9-cms-widget-grid-item {
-  width: 100%;
+/* Spacing: the Bootstrap column padding (12px left/right) gives the horizontal
+   gap and this padding-bottom gives the vertical gap, because cms-editor.js runs
+   Packery with `gutter: 0` (a Packery gutter would round a 50% column up to
+   `columnWidth + gutter`, so two `.col-6` items would no longer fit on one row). */
+.row.grid > .grid-item {
   box-sizing: border-box;
+  padding-bottom: 24px;
 }
 
-.mirrel9-cms-widget-grid .mirrel9-cms-widget-grid-item.is-dragging,
-.mirrel9-cms-widget-grid .mirrel9-cms-widget-grid-item.is-positioning-post-drag {
+.row.grid > .grid-item.is-dragging,
+.row.grid > .grid-item.is-positioning-post-drag {
   z-index: 1050;
   opacity: 0.92;
 }
 
-.mirrel9-cms-widget-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 16px;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #dfe3ef);
-  border-radius: var(--radius, 16px);
-  box-shadow: var(--shadow-sm, 0 6px 18px rgba(16, 24, 40, 0.06));
-}
-
-.mirrel9-cms-widget-drag-handle {
-  flex: 0 0 auto;
+.row.grid > .grid-item .drag-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -85,38 +63,18 @@
   touch-action: none;
 }
 
-.mirrel9-cms-widget-drag-handle:hover {
+.row.grid > .grid-item .drag-handle:hover {
   background: var(--primary-dark, #4338ca);
 }
 
-.mirrel9-cms-widget-grid .mirrel9-cms-widget-grid-item.is-dragging .mirrel9-cms-widget-drag-handle {
+.row.grid > .grid-item.is-dragging .drag-handle {
   cursor: grabbing;
 }
 
-.mirrel9-cms-widget-editors {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.mirrel9-cms-widget-grid > .packery-drop-placeholder {
+.row.grid > .packery-drop-placeholder {
   outline: 2px dashed var(--primary, #4f46e5);
   outline-offset: -4px;
   border-radius: var(--radius, 16px);
   background-color: rgba(79, 70, 229, 0.08);
-}
-
-@media (max-width: 575.98px) {
-  .mirrel9-cms-widget-grid-scope {
-    padding: 32px 16px;
-  }
-
-  .mirrel9-cms-widget-card {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .mirrel9-cms-widget-drag-handle {
-    align-self: flex-start;
-  }
 }
 

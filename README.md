@@ -78,7 +78,7 @@ server/
 │   ├── public/               # Aset internal sistem (hanya login di /system; drag-and-drop.css publik)
 │   │   ├── js/cms-editor.js # Init admin CMS editors + widget drag & drop grid
 │   │   ├── styles/quill-editor-custom.css # CSS widget editor
-│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (class mirrel9-*)
+│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item/.drag-handle)
 │   │   └── README.md         # Penjelasan aset internal sistem
 │   └── view/
 │       └── admin/partials/  # Partial internal (jangan diedit user)
@@ -109,8 +109,9 @@ Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/system/styles/quill-
 dan `<script src="/system/js/cms-editor.js"></script>` ada di
 `system/view/admin/partials/cms-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
 lewat `<%- include('./../../system/view/admin/partials/cms-footer') %>` hanya saat `login = true`
-(tamu tidak memuat aset Quill). CSS grid widget `/system/styles/drag-and-drop.css` (class
-`.mirrel9-cms-widget-*`, tanpa class Bootstrap) di-link dari `themes/view/partials/head.ejs`
+(tamu tidak memuat aset Quill). CSS grid widget `/system/styles/drag-and-drop.css` (untuk
+markup `.row.grid` + `.col-* .grid-item` + `.drag-handle` di `themes/view/pages.ejs`) di-link
+dari `themes/view/partials/head.ejs`
 untuk semua pengunjung; `server.js` mengecualikan file CSS tunggal itu dari guard login agar
 kartu widget tamu tetap rapi. File JS/CSS widget lain ada di `system/public/` dan disajikan oleh
 `server.js` di `/system/...` hanya saat session login aktif (tamu mendapat 404); lihat
@@ -327,8 +328,8 @@ CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
 `/system/styles/quill-editor-custom.css` (gaya class `.editor-widget`, `.editor-shell`,
 `.editor-actions`, `.editor-status`, `.editor-output` milik `quill-editor.ejs` serta
 `.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`),
-link CSS drag & drop `/system/styles/drag-and-drop.css` (class `.mirrel9-cms-widget-*` untuk
-grid widget di `themes/view/pages.ejs`; tanpa class Bootstrap) dan
+link CSS drag & drop `/system/styles/drag-and-drop.css` (untuk grid widget `.row.grid` +
+`.col-* .grid-item` + `.drag-handle` di `themes/view/pages.ejs`) dan
 `<script src="/system/js/cms-editor.js">` ada di
 `system/view/admin/partials/cms-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya saat
 `login`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan

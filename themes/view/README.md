@@ -109,15 +109,13 @@ page shape instead (theme taken from `pages.themes`).
   `content` becomes the full Quill widget, with `mirrel-data-json` targeting table `widgets`
   (`PUT /api/v1/cms/widgets/:id`). Guests get the original values. `themes/view/pages.ejs`
   prints those fields directly with `<%- %>` (no `if (login)` branch) and includes
-  `cms-footer` only when logged in. Its widget cards are
-  `.mirrel9-cms-widget-grid-item` rows inside `.mirrel9-cms-widget-grid`
-  (`[data-mirrel-widget-grid]`) with `data-mirrel-widget-id`; the card uses
-  `.mirrel9-cms-widget-card` and its fields use `.mirrel9-cms-widget-editors`.
-  When logged in each card gets a `.mirrel9-cms-widget-drag-handle` badge and a
-  `[data-mirrel-widget-status]` line, and `cms-editor.js` reorders them client-side
-  with Packery + Draggabilly (`window.mirrelWidgetOrder`, `mirrel:widget-order-change`
-  event; no server reorder API yet). All classes in this widget block are prefixed
-  `mirrel9-cms-widget-` and avoid Bootstrap classes; their styles live in
+  `cms-footer` only when logged in. Its widget grid is simple Bootstrap markup (same
+  shape as `editor-test/drag-drop-bostrap.html`): `<div class="row grid">` is the
+  Packery container and every widget is `<div class="col-6 grid-item" data-id="<%= i.id %>">`;
+  when logged in each item also gets a `<span class="drag-handle">` badge.
+  `cms-editor.js` finds the grid from the `.grid-item` children that have a `.drag-handle`
+  and reorders them client-side with Packery + Draggabilly (`window.mirrelWidgetOrder`,
+  `mirrel:widget-order-change` event; no server reorder API yet). Styles live in
   `/system/styles/drag-and-drop.css`, linked from `partials/head.ejs` for every visitor
   (`server.js` serves that one `/system` file publicly so guest cards stay styled; drag &
   drop JS remains login-only).
@@ -140,11 +138,12 @@ page shape instead (theme taken from `pages.themes`).
 `.editor-actions` / `.editor-status` classes of `quill-editor.ejs` and `.post-inline-widget` /
 `.post-inline-editor` / `.post-inline-status` of `contenteditable.ejs`), `quill.js` (CDN),
 Packery 3.0.0 + Draggabilly 3.0.0 (CDN) and `/system/js/cms-editor.js`.
-The widget grid CSS `/system/styles/drag-and-drop.css` (styles for the
-`.mirrel9-cms-widget-grid*` classes in `pages.ejs` plus `.packery-drop-placeholder` and dragging
-states) is linked from `partials/head.ejs` after `/assets/style.css` for every visitor; that one
-`/system` file is served publicly so guest widget cards keep the same layout (drag & drop JS
-stays login-only via `cms-footer`).
+The widget grid CSS `/system/styles/drag-and-drop.css` (styles for the `.row.grid` /
+`.grid-item` / `.drag-handle` widget markup in `pages.ejs` plus `.packery-drop-placeholder`
+and dragging states, and the rule that restores the Bootstrap flex row over the theme
+`.grid { display: grid }`) is linked from `partials/head.ejs` after `/assets/style.css` for
+every visitor; that one `/system` file is served publicly so guest widget cards keep the
+same layout (drag & drop JS stays login-only via `cms-footer`).
 Do not copy those widget rules into `public/assets/style.css`; it only provides the `:root`
 variables the widget CSS reads.
 
