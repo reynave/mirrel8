@@ -163,7 +163,7 @@ async function applyThemeController(viewName, locals, context = {}) {
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @returns {{ req: object, res: object, params: object, query: object, db: object,
- *   label: Function, post: Function, widgets: Function,
+ *   label: Function, post: Function, widgets: Function, getWidget: Function,
  *   models: { label: object, page: object, post: object, user: object, widget: object },
  *   asLogin: Function, asLoginWidgets: Function,
  *   helpers: { format: object, sanitize: object, slug: object, pagination: object,
@@ -175,6 +175,18 @@ function buildThemeContext(req, res) {
   const postHelper = require('./post');
   const widgetsHelper = require('./widget');
   const editorHelper = require('./editor');
+  const login = Boolean(res && res.locals && res.locals.login);
+  // Shortcut satu panggilan: ambil widget category lalu langsung render editor
+  // markup saat login (`login` dari res.locals, bisa dioverride lewat options).
+  // Contoh: `const pagesWidgets = await context.getWidget('pagesWidgets');`
+  const getWidget = (category = '', options = {}) => {
+    if (category && typeof category === 'object') {
+      const opts = category;
+      return widgetsHelper(opts.category || '', { login, ...opts });
+    }
+    const safeOptions = options && typeof options === 'object' ? options : {};
+    return widgetsHelper(category, { login, ...safeOptions });
+  };
 
   return {
     req,
@@ -193,6 +205,10 @@ function buildThemeContext(req, res) {
     // Array widget aktif berdasarkan category `WHERE category = ?`
     // (auto-insert widget default bila category belum ada).
     widgets: widgetsHelper,
+    // Ambil widget + editor markup sekaligus sesuai `res.locals.login`:
+    // `const pagesWidgets = await context.getWidget('pagesWidgets');`
+    // (login false -> baris asli, login true -> field editor CMS).
+    getWidget,
     // Data return sesuai status login: login true -> `post.content` diganti
     // widget Quill full, login false -> data asli. `title`/`h1`..`h6` dirender
     // sebagai inline contenteditable oleh theme view.

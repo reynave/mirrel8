@@ -17,8 +17,16 @@ revalidation.
   `themes/view/pages.ejs`: the parent of every `.grid-item` that has a
   `.drag-handle` becomes a Packery grid (`itemSelector`/`columnWidth: '.grid-item'`,
   `gutter: 0`) and each `.drag-handle` gets Draggabilly;
-  reordering is client-only for now (`window.mirrelWidgetOrder`, console log,
-  `mirrel:widget-order-change` event), server persistence is not implemented yet.
+  on `dragItemPositioned` the visual order is saved to `PUT /api/v1/widgets/sorting`
+  (`{ category, items: [{ id, sorting }] }`; updates `widget.sorting` WHERE
+  `category = ?`) while still publishing `window.mirrelWidgetOrder`, a console log
+  and the `mirrel:widget-order-change` event; save status/errors go to
+  `[data-mirrel-widget-status]`.
+  It also wires the login-only **Add Widget** button
+  (`[data-mirrel-action="add-widget"]`, `data-mirrel-widget-category`) with one
+  delegated click listener: posts `{ category, pagesId? }` to `POST /api/v1/widgets`
+  using the `/login` session cookie and reloads the page on success so the server
+  renders the new widget card; errors are shown in `[data-mirrel-widget-status]`.
 - `styles/quill-editor-custom.css` - styles for both internal widget partials
   (`quill-editor.ejs` and `contenteditable.ejs`).
 - `styles/drag-and-drop.css` - styles for the widget grid in

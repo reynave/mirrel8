@@ -259,6 +259,45 @@ async function update(id, data) {
 }
 
 /**
+ * Simpan urutan widget (`sorting`) untuk satu `category` sekaligus.
+ * Semua baris yang diubah dibatasi oleh `category` (WHERE `category` = ?)
+ * dan hanya id yang dikirim yang ikut di-update. Satu query CASE dipakai agar
+ * urutan tersimpan atomik tanpa transaksi multi-query.
+ *
+ * @param {string} category
+ * @param {Array<{ id: number, sorting: number }>} items
+ * @param {number} [updateBy=1]
+ * @returns {Promise<number>} jumlah baris yang berubah
+ */
+async function updateSortingByCategory(category, items, updateBy = 1) {
+  const key = String(category == null ? '' : category).trim();
+  if (!key || !Array.isArray(items) || !items.length) return 0;
+
+  const cases = [];
+  const caseParams = [];
+  const idParams = [];
+
+  items.forEach((item) => {
+    cases.push('WHEN ? THEN ?');
+    caseParams.push(item.id, item.sorting);
+    idParams.push(item.id);
+  });
+
+  const idPlaceholders = idParams.map(() => '?').join(', ');
+  const result = await db.query(
+    `UPDATE \`widget\`
+        SET \`sorting\` = CASE \`id\` ${cases.join(' ')} ELSE \`sorting\` END,
+            \`updateBy\` = ?,
+            \`updateDate\` = NOW()
+      WHERE \`category\` = ?
+        AND \`id\` IN (${idPlaceholders})`,
+    [...caseParams, updateBy, key, ...idParams],
+  );
+
+  return result.affectedRows;
+}
+
+/**
  * @param {number} id
  * @returns {Promise<boolean>} true jika ada baris yang terhapus
  */
@@ -274,5 +313,6 @@ module.exports = {
   create,
   createIfMissing,
   update,
+  updateSortingByCategory,
   remove,
 };

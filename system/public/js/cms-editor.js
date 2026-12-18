@@ -58,11 +58,22 @@
  * '.grid-item'`, `gutter: 0`, styles in `/system/styles/drag-and-drop.css`) and
  * each item with a `.drag-handle` (login-only) is made draggable with
  * Draggabilly 3.0.0 (both scripts are loaded by cms-footer.ejs). On
- * `dragItemPositioned` the new order is collected as `{ items: [{ id, position }] }`,
- * logged to the console, stored on `window.mirrelWidgetOrder`, and dispatched on
- * the grid as the bubbling `mirrel:widget-order-change` CustomEvent. Persisting
- * this order to the server is not implemented yet; the optional
- * `[data-mirrel-widget-status]` element reports the local-only result.
+ * `dragItemPositioned` the new visual order is collected as
+ * `{ category, items: [{ id, sorting }] }` (`category` from the grid's
+ * `data-mirrel-widget-category`, default `pagesWidgets`), stored on
+ * `window.mirrelWidgetOrder`, dispatched on the grid as the bubbling
+ * `mirrel:widget-order-change` CustomEvent, and saved with
+ * `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE category = ?).
+ * The optional `[data-mirrel-widget-status]` element reports saving/saved/errors.
+ *
+ * Add Widget buttons (`themes/view/pages.ejs`): elements matching
+ * `[data-mirrel-action="add-widget"]` carry the widget category in
+ * `data-mirrel-widget-category` (e.g. `pagesWidgets`) and optionally a page id
+ * in `data-mirrel-pages-id`. Clicking one posts `{ category, pagesId? }` to
+ * `POST /api/v1/widgets` (same session cookie / Bearer auth as the CMS editor
+ * endpoints) and reloads the page after a successful insert so the server
+ * renders the new widget card. The optional `[data-mirrel-widget-status]`
+ * element reports progress/errors.
  *
  * Editor HTML uses the same format as the `post.content` column (see cleanHtml
  * in system/helper/sanitize.js). The CMS endpoint accepts the session cookie
@@ -77,9 +88,14 @@
   const INLINE_SELECTOR = '[data-mirrel-contenteditable], [contenteditable="true"][mirrel-data-json]';
   const WIDGET_GRID_ITEM_SELECTOR = '.grid-item';
   const WIDGET_DRAG_HANDLE_SELECTOR = '.drag-handle';
+  const ADD_WIDGET_SELECTOR = '[data-mirrel-action="add-widget"]';
 
   // Clipboard image upload endpoint (admin/editor session or Bearer token).
   const UPLOAD_CLIPBOARD_URL = '/api/v1/uploads/clipboard';
+  // Widget insert endpoint (same auth as /uploads/clipboard).
+  const WIDGET_CREATE_URL = '/api/v1/widgets';
+  // Widget drag & drop order endpoint (updates `sorting` scoped by category).
+  const WIDGET_SORTING_URL = '/api/v1/widgets/sorting';
   const EMBEDDED_IMAGE_SRC_RE = /^(data:image\/|blob:)/i;
 
   // Full toolbar for the only Quill editor (`post.content`, quill-editor.ejs).
@@ -138,10 +154,16 @@
     return grids;
   }
 
+  /** @returns {HTMLElement[]} "Add Widget" buttons rendered for logged-in users. */
+  function findAddWidgetButtons() {
+    return Array.from(document.querySelectorAll(ADD_WIDGET_SELECTOR));
+  }
+
   const holders = findHolders();
   const inlineFields = findInlineFields();
   const widgetGrids = findWidgetGrids();
-  if (!holders.length && !inlineFields.length && !widgetGrids.length) return;
+  const addWidgetButtons = findAddWidgetButtons();
+  if (!holders.length && !inlineFields.length && !widgetGrids.length && !addWidgetButtons.length) return;
 
   /**
    * Find a control belonging to one editor: prefer the selector inside the
@@ -816,10 +838,10 @@
    * `themes/view/pages.ejs` renders the widgets as a Bootstrap `.row.grid`
    * container whose `.grid-item` children (`.col-6`, `data-id`) are laid out by
    * Packery and each item with a `.drag-handle` gets a Draggabilly instance. On
-   * `dragItemPositioned` the current layout order is emitted as
-   * `{ items: [{ id, position }] }` for the future REST API; this client-only
-   * stage logs it, stores it on `window.mirrelWidgetOrder`, fires
-   * `mirrel:widget-order-change` on the grid and updates the status element.
+   * `dragItemPositioned` the current visual order is collected as
+   * `{ category, items: [{ id, sorting }] }`, stored on `window.mirrelWidgetOrder`,
+   * fired as `mirrel:widget-order-change` on the grid, and saved to
+   * `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE category = ?).
    *
    * @param {HTMLElement[]} grids
    */
@@ -833,6 +855,14 @@
       const setStatus = (message) => {
         if (statusEl) statusEl.textContent = message;
       };
+
+      const scopeCategory = typeof scope.getAttribute === 'function'
+        ? scope.getAttribute('data-mirrel-widget-category')
+        : '';
+      const category = String(
+        grid.getAttribute('data-mirrel-widget-category') || scopeCategory || 'pagesWidgets',
+      ).trim() || 'pagesWidgets';
+      let saveSequence = 0;
 
       const PackeryCtor = window.Packery;
       const DraggabillyCtor = window.Draggabilly;
@@ -860,12 +890,12 @@
         pckry.bindDraggabillyEvents(draggie);
       });
 
-      pckry.on('dragItemPositioned', () => {
-        const order = pckry.getItemElements().map((el, index) => ({
+      pckry.on('dragItemPositioned', async () => {
+        const items = pckry.getItemElements().map((el, index) => ({
           id: el.getAttribute('data-mirrel-widget-id') || el.getAttribute('data-id') || '',
-          position: index + 1,
+          sorting: index + 1,
         }));
-        const payload = { items: order };
+        const payload = { category, items };
 
         window.mirrelWidgetOrder = payload;
         grid.dispatchEvent(new CustomEvent('mirrel:widget-order-change', {
@@ -873,8 +903,34 @@
           detail: payload,
         }));
         console.info('[MIRREL] Widget order changed:', payload);
-        setStatus('Widget order updated (not saved to server yet): '
-          + order.map((entry) => `${entry.position}. ${entry.id || '?'}`).join(', '));
+
+        if (!items.length || items.some((entry) => !entry.id)) {
+          setStatus('Widget order not saved: missing widget id.');
+          console.error('[MIRREL] Save widget order skipped: missing widget id.', payload);
+          return;
+        }
+
+        const requestSequence = ++saveSequence;
+        setStatus('Saving widget order...');
+
+        try {
+          const response = await apiRequest(WIDGET_SORTING_URL, {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+          });
+
+          if (requestSequence !== saveSequence) return;
+          setStatus((response && response.message) || 'Widget order saved.');
+        } catch (error) {
+          if (requestSequence !== saveSequence) return;
+          setStatus('Save widget order failed: ' + error.message);
+          console.error('[MIRREL] Save widget order failed:', error);
+        }
       });
 
       const relayout = () => {
@@ -885,10 +941,79 @@
     });
   }
 
+  /**
+   * Wire the "Add Widget" buttons with one delegated document click listener.
+   * Clicking `[data-mirrel-action="add-widget"]` reads the category from
+   * `data-mirrel-widget-category` (default `pagesWidgets`) and an optional
+   * `data-mirrel-pages-id` from the button or its
+   * `[data-mirrel-widget-grid-scope]` ancestor, posts the new widget to
+   * `POST /api/v1/widgets` and reloads the page on success so the server
+   * renders the new card.
+   */
+  function initAddWidgetButtons() {
+    document.addEventListener('click', async (event) => {
+      const target = event.target instanceof Element
+        ? event.target.closest(ADD_WIDGET_SELECTOR)
+        : null;
+      if (!target) return;
+
+      event.preventDefault();
+
+      const button = target;
+      const scope = button.closest('[data-mirrel-widget-grid-scope]') || document;
+      const statusEl = scope.querySelector('[data-mirrel-widget-status]');
+      const setStatus = (message) => {
+        if (statusEl) statusEl.textContent = message;
+      };
+
+      const category = String(button.getAttribute('data-mirrel-widget-category') || 'pagesWidgets').trim()
+        || 'pagesWidgets';
+      const scopePagesId = typeof scope.getAttribute === 'function'
+        ? scope.getAttribute('data-mirrel-pages-id')
+        : '';
+      const pagesIdRaw = String(button.getAttribute('data-mirrel-pages-id') || scopePagesId || '').trim();
+      const pagesIdNumber = /^\d+$/.test(pagesIdRaw) ? Number(pagesIdRaw) : 0;
+      const pagesId = Number.isSafeInteger(pagesIdNumber) && pagesIdNumber > 0 ? pagesIdNumber : null;
+
+      if (button.disabled) return;
+
+      const idleLabel = button.textContent;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = 'Adding...';
+      setStatus('Creating widget...');
+
+      try {
+        const body = { category };
+        if (pagesId) body.pagesId = pagesId;
+
+        const payload = await apiRequest(WIDGET_CREATE_URL, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+
+        setStatus((payload && payload.message) || 'Widget created.');
+        window.location.reload();
+      } catch (error) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent = idleLabel;
+        setStatus('Add widget failed: ' + error.message);
+        console.error('[MIRREL] Add widget failed:', error);
+      }
+    });
+  }
+
   // Initialize EVERY editor on the page:
   // - Quill holders (post.content) only when Quill loaded successfully.
   // - Inline contenteditable fields (title + h1..h6) independently of Quill.
   // - Widget drag & drop grids (Packery + Draggabilly) independently of Quill.
+  // - "Add Widget" buttons via one delegated document click listener.
   if (Quill) {
     holders.forEach((holder) => {
       instances.push(initEditor(holder));
@@ -899,6 +1024,9 @@
   });
   if (widgetGrids.length) {
     initWidgetGrids(widgetGrids);
+  }
+  if (addWidgetButtons.length) {
+    initAddWidgetButtons();
   }
 
   // Ctrl+S (Windows/Linux) or Cmd+S (macOS) saves the active editor and prevents

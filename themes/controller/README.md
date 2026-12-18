@@ -76,7 +76,8 @@ per-option details: `AI-AGENT/agent-cms.md` section 4.3.
 | `context.db.query(sql, params)` | mysql2 `pool.query` -> array of rows, `?` binding. Throws when DB is down -> wrap in `try/catch`. |
 | `context.label(name, fallback)` | `label.content`; missing row is auto-inserted. Also `.row(name)` -> `{ id, name, content, href }`, `.all()` -> `{ name: content }`. `label.name` max 50 chars. |
 | `context.post(key, options)` | one post by URL slug (number = id; `{ by: 'category' }` read-only); missing slug **auto-inserts** a default post. `.all(options)` -> array. |
-| `context.widgets(category, options)` | active widgets (`status = 1`) for a category; unknown category **auto-inserts** one default widget. |
+| `context.widgets(category, options)` | active widgets (`status = 1`) for a category; unknown category **auto-inserts** one default widget. With `{ login: true }` the rows are passed through `asLoginWidgets` (editor markup); `{ table }` optionally sets the CMS alias. |
+| `context.getWidget(category, options)` | shortcut for `context.widgets(category, { ...options, login: res.locals.login })`: one call/one array, original rows for guests and editor markup for logged-in users. |
 | `context.models.label/page/post/user/widget` | ready-made models (see `system/model/*.model.js`). |
 | `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers (see `system/helper/*.js`). |
 | `context.asLogin` | same function as the global `asLogin` (see below). |
@@ -94,7 +95,7 @@ initial content editable later through the `label` / `post` / `widget` tables.
 | **Definition** | `system/helper/editor.js:93` — `async function asLogin(dataReturn)` |
 | **Export** | `system/helper/editor.js` — `module.exports = { EDITOR_FIELDS, CONTENTEDITABLE_FIELDS, POST_TABLE, WIDGET_TABLE, renderEditorWidget, renderContentEditableWidget, asLogin, asLoginWidgets }` |
 | **Global registration** | `server/server.js` (`const { asLogin, asLoginWidgets } = require('./system/helper/editor');`, then `global.asLogin = asLogin;` and `global.asLoginWidgets = asLoginWidgets;`) |
-| **Why no import is needed** | `global.asLogin` / `global.asLoginWidgets` make the bare identifiers available in every theme controller, e.g. `themes/controller/posts.controller.js` (`return asLogin(dataReturn);`) and `themes/controller/pages.controller.js` (`await asLoginWidgets(rawPagesWidgets, { login })`) |
+| **Why no import is needed** | `global.asLogin` / `global.asLoginWidgets` make the bare identifiers available in every theme controller, e.g. `themes/controller/posts.controller.js` (`return asLogin(dataReturn);`); `themes/controller/pages.controller.js` uses the one-call shortcut `await context.getWidget('pagesWidgets')` |
 | **Alternative access** | `context.asLogin`, `context.asLoginWidgets`, and `context.helpers.editor.*` (`system/helper/theme.js`) |
 | **Type declaration** | `system/types/globals.d.ts` — `declare function asLogin<T>(dataReturn: T): Promise<T>` and `declare function asLoginWidgets<T>(widgets: T, options?): Promise<T>` |
 | **Partial it renders** | `system/view/admin/partials/quill-editor.ejs` for `content` (full toolbar) and `system/view/admin/partials/contenteditable.ejs` for `title` + `h1`..`h6` (inline contenteditable); both internal, never edit or include directly. The `table` local selects the CMS alias (`posts` or `widgets`). |
@@ -145,15 +146,19 @@ const dataReturn = { title, post, posts, page, related, search, category,
 return asLogin(dataReturn);   // post.content = Quill; title + h1..h6 = contenteditable widgets
 ```
 
-Widget rows (`context.widgets(...)`) use `asLoginWidgets` instead:
+Widget rows (`context.widgets(...)`) use `context.getWidget` for the one-call package:
 
 ```js
-const rawPagesWidgets = await context.widgets('pagesWidgets');
-const pagesWidgets = await asLoginWidgets(rawPagesWidgets, { login });
+const pagesWidgets = await context.getWidget('pagesWidgets');
 // login false -> original rows; login true -> title/h1..h6 inline contenteditable,
 // content full Quill widget, all targets save via PUT /api/v1/cms/widgets/:id
+// Equivalents: await context.widgets('pagesWidgets', { login })
+//              await asLoginWidgets(await context.widgets('pagesWidgets'), { login })
 ```
 
+- `context.getWidget(category, options)` reads `res.locals.login` (unless `options.login`
+  overrides it), fetches through `context.widgets` (including auto-insert), then applies
+  `asLoginWidgets`; the result is always an array of widget objects.
 - `asLoginWidgets(widgets, { login, table })` returns the array unchanged when `login` is
   false, never mutates the original rows, and on partial render failure returns the original
   array + warning (never throws). `table` defaults to the `widgets` CMS alias; the view prints

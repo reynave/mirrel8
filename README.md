@@ -29,7 +29,7 @@ server/
 │   └── public/install.css    # Styling wizard (mandiri, bukan public/assets/style.css)
 ├── system/                   # KODE INTI (DO NOT EDIT)
 │   ├── controller/
-│   │   ├── api/              # health, auth, page, post, cms, upload (JSON)
+│   │   ├── api/              # health, auth, page, post, widget, cms, upload (JSON)
 │   │   └── web/              # page (landing `/` + detail), post (list/detail), auth (login)
 │   ├── database/
 │   │   ├── schema.sql        # DDL tabel users_group, users, pages, post, label, widget & clipboard
@@ -67,16 +67,17 @@ server/
 │   │   └── clipboard.model.js # Query tabel clipboard (catatan upload gambar clipboard editor)
 │   ├── router/
 │   │   ├── index.js          # Mount /api/v1 dan halaman web
-│   │   ├── api/              # index, health, auth, page, post, cms, upload router
+│   │   ├── api/              # index, health, auth, page, post, widget, cms, upload router
 │   │   └── web/              # index + auth.router.js (/login, /logout, /akun)
 │   ├── validation/
 │   │   ├── auth.validation.js  # Aturan form login web (POST /login)
 │   │   ├── page.validation.js  # Aturan express-validator endpoint /pages
 │   │   ├── post.validation.js  # Aturan express-validator endpoint /posts
+│   │   ├── widget.validation.js # Aturan express-validator endpoint /widgets
 │   │   ├── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
 │   │   └── upload.validation.js # Aturan express-validator upload clipboard (tableName/tableField/tableId)
 │   ├── public/               # Aset internal sistem (hanya login di /system; drag-and-drop.css publik)
-│   │   ├── js/cms-editor.js # Init admin CMS editors + widget drag & drop grid
+│   │   ├── js/cms-editor.js # Init admin CMS editors + widget drag & drop grid + Add Widget
 │   │   ├── styles/quill-editor-custom.css # CSS widget editor
 │   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item/.drag-handle)
 │   │   └── README.md         # Penjelasan aset internal sistem
@@ -414,6 +415,8 @@ Base URL: `/api/v1`
 | POST | `/posts` | admin / editor | Membuat post |
 | PUT | `/posts/:id` | admin / editor | Memperbarui post (parsial) |
 | DELETE | `/posts/:id` | admin / editor | Menghapus post |
+| POST | `/widgets` | admin / editor | Membuat widget baru; body `{ category, pagesId?, title?, h1?..h6?, img?, href?, content?, publishedDate?, sorting?, status? }` (default `title` = `category`, `h1` = `title`, `sorting` 999, `status` 1, `pagesId` kosong = widget global) |
+| PUT | `/widgets/sorting` | admin / editor | Simpan urutan widget hasil drag & drop; body `{ category, items: [{ id, sorting }] }`; update `widget.sorting` (plus `updateBy`/`updateDate`) hanya untuk `WHERE category = ? AND id IN (...)` |
 | GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) beserta kolom editornya (`fields`) |
 | GET | `/cms/:table/:id` | admin / editor | Ambil satu record CMS untuk editor HTML |
 | PUT | `/cms/:table/:id` | admin / editor | Update satu kolom editor (HTML dibersihkan `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` default `content`) |
@@ -443,6 +446,23 @@ ada ditolak dengan `422`; `pagesId = 0` berarti post belum menempel ke halaman m
 
 Endpoint `/pages/:id/posts` memaksa filter `pagesId` dari parameter sehingga isinya selalu post
 milik halaman tersebut. Pengunjung juga menerima `404` bila halamannya tidak aktif/tidak tampil.
+
+Catatan widget (`/widgets`): `POST /api/v1/widgets` dipakai tombol **Add Widget** di
+`themes/view/pages.ejs` (lewat `cms-editor.js`, body `{ "category": "pagesWidgets" }`, lalu reload).
+Hanya `category` yang wajib; `title` default ke `category`, `h1` default ke `title`, `h2`..`h6`,
+`img`, `href`, `content` default kosong, `sorting` default 999, `status` default 1, dan
+`publishedDate` default waktu sekarang (menerima ISO 8601 atau format MySQL). `pagesId` kosong/0
+berarti widget global (`NULL` di database, sama seperti card bawaan `pagesWidgets`); `pagesId` yang
+tidak ada ditolak `422`. Kolom `content` dibersihkan `cleanHtml()`, kolom teks dengan `cleanText()`.
+`inputBy`/`updateBy` diisi user yang login. Akses `admin`/`editor` lewat session cookie `/login`
+atau Bearer token: tanpa login `401`, role lain `403`, data tidak valid `422`.
+
+`PUT /api/v1/widgets/sorting` dipakai drag & drop grid `themes/view/pages.ejs`: setelah
+`dragItemPositioned`, `cms-editor.js` mengirim `{ category, items: [{ id, sorting }] }` (kategori
+dari atribut `data-mirrel-widget-category` grid, default `pagesWidgets`) lalu model menjalankan
+`UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)` sehingga hanya baris
+kategori tersebut yang diubah. `category` wajib, `items` minimal 1, setiap `id` >= 1 dan `sorting`
+0-32767; `id` duplikat ditolak `422`.
 
 Catatan CMS editor (`/cms`): endpoint global untuk editor HTML di halaman web. Tabel yang didukung:
 `post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` mengubah

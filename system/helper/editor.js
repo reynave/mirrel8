@@ -25,9 +25,11 @@ const ejs = require('ejs');
  * Used by `themes/controller/posts.controller.js`:
  *   const dataReturn = { post, login, ... };
  *   return asLogin(dataReturn);
- * Used by `themes/controller/pages.controller.js`:
- *   const pagesWidgets = await context.widgets('pagesWidgets');
- *   const data = { ..., login, pagesWidgets: await asLoginWidgets(pagesWidgets, { login }) };
+ * Used by `themes/controller/pages.controller.js` (one call via `context.getWidget`,
+ * which fetches the rows and applies `asLoginWidgets` using `res.locals.login`):
+ *   const pagesWidgets = await context.getWidget('pagesWidgets');
+ * `asLoginWidgets` is also still available directly:
+ *   const pagesWidgets = await asLoginWidgets(await context.widgets('pagesWidgets'), { login });
  * `asLogin` and `asLoginWidgets` are registered as global functions in
  * `server.js` and are also available through `context.asLogin` /
  * `context.asLoginWidgets` / `context.helpers.editor`.

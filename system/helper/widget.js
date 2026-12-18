@@ -18,10 +18,16 @@ const widgetModel = require('../model/widget.model');
  *   (`pagesId IS NULL`) ikut diambil; widget default dibuat untuk page ini.
  * - `title`, `h1`, `content`, `sorting`, `inputBy`, `updateBy`: nilai opsional
  *   untuk widget yang di-auto-insert.
+ * - `login`: default `false`; bila `true`, hasil array diproses
+ *   `asLoginWidgets` sehingga `title`/`h1`..`h6` menjadi inline
+ *   contenteditable dan `content` menjadi Quill widget (baris asli tidak
+ *   diubah dan tetap array widget). `table` opsional untuk alias CMS target
+ *   editor (default `widgets`).
  *
  * Contoh:
  *   const widgets = await context.widgets('HAHAHA'); // array widget category
  *   const global = await context.widgets('footer', { pagesId: page.id });
+ *   const editable = await context.widgets('pagesWidgets', { login });
  */
 async function widgets(category = '', options = {}) {
   let key = category;
@@ -36,9 +42,12 @@ async function widgets(category = '', options = {}) {
   const categoryKey = key == null ? '' : String(key).trim();
   const status = safeOptions.status === undefined ? 1 : safeOptions.status;
   const pagesId = safeOptions.pagesId === undefined ? null : safeOptions.pagesId;
+  const login = Boolean(safeOptions.login);
+
+  let rows;
 
   try {
-    let rows = await widgetModel.findByCategory(categoryKey, { status, pagesId });
+    rows = await widgetModel.findByCategory(categoryKey, { status, pagesId });
 
     if (categoryKey && rows.length === 0) {
       const insertStatus = status === null || status === undefined ? 1 : status;
@@ -65,11 +74,15 @@ async function widgets(category = '', options = {}) {
 
       rows = await widgetModel.findByCategory(categoryKey, { status, pagesId });
     }
-
-    return rows;
   } catch (error) {
     return [];
   }
+
+  if (!login) return rows;
+
+  // Lazy require keeps the widget helper light and avoids circular deps at boot.
+  const { asLoginWidgets } = require('./editor');
+  return asLoginWidgets(rows, { login: true, table: safeOptions.table });
 }
 
 widgets.all = widgets;

@@ -19,6 +19,8 @@
  *               with the URL slug when missing; post.all(options) -> array of posts
  *             - widgets(category, options) -> array of active widgets for a category
  *               (auto-inserts a default widget when the category has no data yet)
+ *             - getWidget(category, options) -> `widgets(category)` already passed
+ *               through `asLoginWidgets` using `res.locals.login` (one call/one array)
  *             - models.label / page / post / user / widget -> ready-to-use queries
  *             - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets
  *
@@ -27,11 +29,11 @@
  * postHref, sessionUser, login (true when a login session is active, false for
  * guests).
  *
- * Widget editor fields (`pagesWidgets` from `context.widgets('pagesWidgets')`):
- * - login = false -> `pagesWidgets` is returned as-is (original field values)
- * - login = true  -> every widget row is passed through `asLoginWidgets`, so
- *   `title` and `h1`..`h6` become internal inline contenteditable widgets
- *   (`contenteditable.ejs`) and `content` becomes the full-toolbar Quill widget
+ * Widget editor fields (`pagesWidgets` from `context.getWidget('pagesWidgets')`):
+ * - login = false -> `pagesWidgets` is an array of original widget rows
+ * - login = true  -> `pagesWidgets` is an array of the same widget rows with
+ *   `title` and `h1`..`h6` as internal inline contenteditable widgets
+ *   (`contenteditable.ejs`) and `content` as the full-toolbar Quill widget
  *   (`quill-editor.ejs`), the same concept as `asLogin(dataReturn)` for a post.
  *   Each editor target saves through `PUT /api/v1/cms/widgets/:id` body
  *   `{ field, content }` via `system/public/js/cms-editor.js`. The original
@@ -61,10 +63,12 @@ module.exports = async function pagesController(locals, context) {
   //   [page ? page.id : 0],
   // );
   // const totalPagePosts = Number(rows[0] ? rows[0].total : 0);
-  const rawPagesWidgets = await context.widgets('pagesWidgets');
-  // Guests get the original widget rows; logged-in users get editor widget
-  // markup in `title`, `h1`..`h6` (inline contenteditable) and `content` (Quill).
-  const pagesWidgets = await asLoginWidgets(rawPagesWidgets, { login });
+  // One call returns an array of widget objects for both cases:
+  // - guest     -> original widget rows (raw field values)
+  // - logged in -> rows with `title`, `h1`..`h6` as inline contenteditable
+  //                widgets and `content` as the Quill widget
+  const pagesWidgets = await context.getWidget('pagesWidgets');
+
   const dataReturn =  {
     // Built-in variables used by themes/view/pages.ejs
     title,

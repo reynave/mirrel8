@@ -41,26 +41,36 @@
     </section>
 
 
-    <div class="container py-4">
+    <div class="container py-4" data-mirrel-widget-grid-scope>
 
       <%# Widget grid: `.row.grid` is the Packery container and every `.grid-item`
           is a widget card (simple markup, see editor-test/drag-drop-bostrap.html).
           cms-editor.js finds the grid from the `.grid-item` children that carry the
           login-only `.drag-handle`; guests keep the plain Bootstrap `.col-*` grid. %>
-      <div class="row grid">
+      <div class="row grid" data-mirrel-widget-category="pagesWidgets">
 
         <% pagesWidgets.forEach((i) => { %>
-          <div class="col-6 grid-item" data-id="<%= i.id %>">
+          <div class="col-3 grid-item" data-id="<%= i.id %>">
 
             <% if (login) { %>
               <span class="drag-handle" title="Drag to reorder widget" aria-label="Drag to reorder widget">Drag and drop</span>
             <% } %>
             <div><%- i.title %></div>
             <h1><%- i.h1 %></h1>
+            <img src="<%- i.img %>" alt="<%- i.imgAlt %>" />
 
           </div>
         <% }) %>
       </div>
+
+      
+        <div class="col-12">
+          <% if (login) { %>
+          <button type="button" data-mirrel-action="add-widget" data-mirrel-widget-category="pagesWidgets">Add pagesWidgets</button>
+          <span data-mirrel-widget-status role="status" aria-live="polite"></span>
+           <% } %>
+        </div>
+     
     </div>
 
     <section class="page-body">

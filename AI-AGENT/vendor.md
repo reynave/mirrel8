@@ -47,10 +47,10 @@ live in `/system/styles/drag-and-drop.css` (also linked for guests; it restores 
 flex row over the theme `.grid { display: grid }`). `cms-editor.js` initializes Packery
 (`itemSelector`/`columnWidth: '.grid-item'`, `gutter: 0` because a Packery gutter would not
 fit two `.col-6` items on one row) and binds each `.drag-handle` with Draggabilly;
-`dragItemPositioned` publishes the new order as `{ items: [{ id, position }] }` on
-`window.mirrelWidgetOrder`, logs it and dispatches the bubbling `mirrel:widget-order-change`
-event. Persisting the order to the server is not implemented yet (no reorder REST API), and
-the optional `[data-mirrel-widget-status]` element says so.
+`dragItemPositioned` publishes `{ category, items: [{ id, sorting }] }` on
+`window.mirrelWidgetOrder`, logs it, dispatches the bubbling `mirrel:widget-order-change`
+event and saves it to `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE
+`category = ?`); the optional `[data-mirrel-widget-status]` element reports save status/errors.
 
 Runtime notes:
 

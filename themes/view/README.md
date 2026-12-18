@@ -103,19 +103,30 @@ page shape instead (theme taken from `pages.themes`).
   (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6` ->
   inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`). Guests get
   the original field values. It never mutates the original post and never throws.
-- `themes/controller/pages.controller.js` renders `context.widgets('pagesWidgets')` through
-  `asLoginWidgets(widgets, { login })` (same helper module, global `asLoginWidgets`). When
-  `login = true` every row's `title` and `h1`..`h6` become inline contenteditable widgets and
+- `themes/controller/pages.controller.js` uses the one-call shortcut
+  `const pagesWidgets = await context.getWidget('pagesWidgets')`, which fetches the widget rows
+  and passes them through `asLoginWidgets` using `res.locals.login` (equivalent to
+  `context.widgets('pagesWidgets', { login })`). When `login = true` every row's `title` and
+  `h1`..`h6` become inline contenteditable widgets and
   `content` becomes the full Quill widget, with `mirrel-data-json` targeting table `widgets`
   (`PUT /api/v1/cms/widgets/:id`). Guests get the original values. `themes/view/pages.ejs`
   prints those fields directly with `<%- %>` (no `if (login)` branch) and includes
   `cms-footer` only when logged in. Its widget grid is simple Bootstrap markup (same
-  shape as `editor-test/drag-drop-bostrap.html`): `<div class="row grid">` is the
+  shape as `editor-test/drag-drop-bostrap.html`): `<div class="row grid"
+  data-mirrel-widget-category="pagesWidgets">` is the
   Packery container and every widget is `<div class="col-6 grid-item" data-id="<%= i.id %>">`;
-  when logged in each item also gets a `<span class="drag-handle">` badge.
+  when logged in each item also gets a `<span class="drag-handle">` badge and the
+  login-only **Add Widget** button (`data-mirrel-action="add-widget"`,
+  `data-mirrel-widget-category="pagesWidgets"`) inside the
+  `[data-mirrel-widget-grid-scope]` container with a `[data-mirrel-widget-status]`
+  message element. Clicking it calls `POST /api/v1/widgets` with
+  `{ category }` (global widget) and reloads the page; add `data-mirrel-pages-id="<id>"`
+  to the button or scope container to attach the new widget to a page.
   `cms-editor.js` finds the grid from the `.grid-item` children that have a `.drag-handle`
-  and reorders them client-side with Packery + Draggabilly (`window.mirrelWidgetOrder`,
-  `mirrel:widget-order-change` event; no server reorder API yet). Styles live in
+  and reorders them with Packery + Draggabilly; after `dragItemPositioned` it sends
+  `{ category, items: [{ id, sorting }] }` to `PUT /api/v1/widgets/sorting`, which updates
+  `widget.sorting` WHERE `category = ?` (and still emits `window.mirrelWidgetOrder` plus
+  `mirrel:widget-order-change`). Styles live in
   `/system/styles/drag-and-drop.css`, linked from `partials/head.ejs` for every visitor
   (`server.js` serves that one `/system` file publicly so guest cards stay styled; drag &
   drop JS remains login-only).

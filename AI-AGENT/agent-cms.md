@@ -185,9 +185,10 @@ Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends p
 | `await context.label.all()` | object `{ name: content }` |
 | `await context.post(key, options)` | one post object or `null`. Numeric `key` / `{ by: 'id' }` -> by id (read only); `{ by: 'category' }` -> the first post in that category (read only); default `{ by: 'slug' }` -> exact `slug` match then `slugify(key)` (underscores treated as `-`), and when still missing it **auto-inserts** a default post (`slug`, `pagesId` 0, `status` 1, `title = key`). Default is `status = 1` only; `{ status: null }` for all statuses; `{ pagesId }` restricts to a page. DB down -> `null`. |
 | `await context.post.all(options)` | array of posts (`limit` default 20, ordered by `sorting` ASC then newest `publishedDate`). Options: `limit`, `offset`, `status` (default 1), `pagesId`, `usersGroupId`, `category`, `search`. DB error -> `[]`. |
-| `await context.widgets(category, options)` | array of active widgets (`status = 1`) in that `category`, ordered by `sorting` then `id`. A non-empty category without data -> auto-inserts one default widget (`title = category`, `status = 1`, `sorting = 999`). Empty category -> all active widgets. Options: `{ status, pagesId }` (global widgets with `pagesId IS NULL` are included as well). DB error -> `[]`. |
+| `await context.widgets(category, options)` | array of active widgets (`status = 1`) in that `category`, ordered by `sorting` then `id`. A non-empty category without data -> auto-inserts one default widget (`title = category`, `status = 1`, `sorting = 999`). Empty category -> all active widgets. Options: `{ status, pagesId, login, table }` (global widgets with `pagesId IS NULL` are included as well); `login: true` passes the rows through `asLoginWidgets` (editor markup), `table` overrides the CMS editor alias (default `widgets`). DB error -> `[]`. |
+| `await context.getWidget(category, options)` | one-call shortcut: same as `context.widgets(category, { ...options, login: res.locals.login })`; always an array of widget objects (original rows for guests, editor markup when logged in). Example: `const pagesWidgets = await context.getWidget('pagesWidgets');` |
 | `await asLogin(dataReturn)` | global function (`system/helper/editor.js`, also `context.asLogin` / `context.helpers.editor.asLogin`): pass the controller's returned locals. When `dataReturn.login` is true and `dataReturn.post` exists -> returns a copy with every editable field replaced by internal widget markup: `post.content` by the full-toolbar Quill widget (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6` by the inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`); both holders carry `mirrel-data-json="{ id, table, field }"`. Theme views print `<%- post[field] %>` directly (no `if (login)` branch); `system/public/js/cms-editor.js` saves the focused inline field with Ctrl+S through `PUT /api/v1/cms/posts/:id` body `{ field, content }`. When `login` is false / no post -> returns `dataReturn` unchanged (original field values). The original post object is never mutated; render failure -> `dataReturn` unchanged + warning, never throws. Example: `return asLogin(dataReturn);` |
-| `await asLoginWidgets(widgets, { login, table })` | global function (`system/helper/editor.js`, also `context.asLoginWidgets` / `context.helpers.editor.asLoginWidgets`): same editor conversion for an array of widget rows (`context.widgets(...)`). When `login` is true -> returns a new array where every row has `title` + `h1`..`h6` replaced by inline contenteditable widgets and `content` by the full-toolbar Quill widget, with `mirrel-data-json="{ id, table: 'widgets', field }"` so `cms-editor.js` saves via `PUT /api/v1/cms/widgets/:id`. `login` false / empty array -> array unchanged; original rows never mutated; render failure -> original array + warning. Theme views print `<%- widget[field] %>` directly (no `if (login)` branch). Example: `const pagesWidgets = await asLoginWidgets(await context.widgets('pagesWidgets'), { login });` |
+| `await asLoginWidgets(widgets, { login, table })` | global function (`system/helper/editor.js`, also `context.asLoginWidgets` / `context.helpers.editor.asLoginWidgets`): same editor conversion for an array of widget rows (`context.widgets(...)`). When `login` is true -> returns a new array where every row has `title` + `h1`..`h6` replaced by inline contenteditable widgets and `content` by the full-toolbar Quill widget, with `mirrel-data-json="{ id, table: 'widgets', field }"` so `cms-editor.js` saves via `PUT /api/v1/cms/widgets/:id`. `login` false / empty array -> array unchanged; original rows never mutated; render failure -> original array + warning. Theme views print `<%- widget[field] %>` directly (no `if (login)` branch). Example: `const pagesWidgets = await asLoginWidgets(await context.widgets('pagesWidgets'), { login });` (or the shortcut `await context.getWidget('pagesWidgets')`). |
 | `context.models.label/page/post/user/widget` | ready-made models (`findAll`, `findById`, `findBySlug`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, etc.; see `system/model/*.model.js`) |
 | `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers: `formatDate`/`truncate`, `cleanHtml`/`cleanText`, `slugify`/`uniqueSlug`, `getPagination`/`buildMeta`, `pageHref`/`postHref`/`buildNavigation`/`findBreadcrumb`, plus the `label`, `post`, `widgets`, and `editor` helpers |
 | `context.req/res`, `context.params`, `context.query` | Express request; `query` is useful for custom filters/pagination (`?page=`, `?search=`) |
@@ -302,7 +303,8 @@ Path mapping:
    `<%- include('./../../system/view/admin/partials/cms-footer') %>` before `</body>` (it holds
    the Quill CDN CSS + widget CSS `/system/styles/quill-editor-custom.css` + JS +
    `/system/js/cms-editor.js`) only when `login` is true, and return
-   `return asLogin(dataReturn)` from the theme controller (or pass widget rows through
+   `return asLogin(dataReturn)` from the theme controller and fetch widget rows with
+   `await context.getWidget('pagesWidgets')` (or pass rows through
    `asLoginWidgets(widgets, { login })`). The widget markup is internal:
    `system/view/admin/partials/quill-editor.ejs` for `content` and
    `system/view/admin/partials/contenteditable.ejs` for `title` + `h1`..`h6`,
@@ -337,11 +339,31 @@ Path mapping:
    `columnWidth: '.grid-item'`, `gutter: 0` - spacing comes from the Bootstrap
    column padding plus `padding-bottom` in `/system/styles/drag-and-drop.css`, linked
    from `themes/view/partials/head.ejs` for every visitor; `server.js` serves that
-   single `/system` file publicly so guest cards stay styled). On `dragItemPositioned`
-   it emits `{ items: [{ id, position }] }` on `window.mirrelWidgetOrder`, logs to
-   console and dispatches `mirrel:widget-order-change` on the grid; it does **not**
-   save the order to the server yet (no reorder REST API - add one later and call it
-   from that handler).
+   single `/system` file publicly so guest cards stay styled). The grid carries
+   `data-mirrel-widget-category="pagesWidgets"` (read as the save category, default
+   `pagesWidgets`). On `dragItemPositioned` it collects
+   `{ category, items: [{ id, sorting }] }` (`sorting` = 1-based visual index), emits it
+   on `window.mirrelWidgetOrder`, logs to console and dispatches
+   `mirrel:widget-order-change` on the grid, then saves it with
+   `PUT /api/v1/widgets/sorting` (session cookie / Bearer, admin/editor). The endpoint
+   runs `UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)`
+   so only rows of that category change (`updateBy`/`updateDate` also updated); `422`
+   for missing category/items, `id` < 1, duplicate `id`, or `sorting` outside 0-32767.
+   `[data-mirrel-widget-status]` shows saving/saved/error.
+
+   Add Widget (`themes/view/pages.ejs`): only when `login` is true the widget container
+   (`[data-mirrel-widget-grid-scope]`) also renders
+   `<button type="button" data-mirrel-action="add-widget" data-mirrel-widget-category="pagesWidgets">`
+   plus a `[data-mirrel-widget-status]` message element. `cms-editor.js` handles it with one
+   delegated document click listener: `POST /api/v1/widgets` with body `{ category }`
+   (optional `data-mirrel-pages-id` on the button or scope container is sent as `pagesId`;
+   omitted = global widget `pagesId NULL`) using the session cookie / Bearer auth, then
+   `window.location.reload()` on success so the new card renders. Endpoint contract:
+   `201 { success, message: 'Widget berhasil dibuat', data: <widget row> }`; `401` no auth,
+   `403` other role, `422` invalid body or unknown `pagesId`. Defaults: `title` = `category`,
+   `h1` = `title`, `h2`..`h6`/`img`/`href`/`content` empty, `sorting` 999, `status` 1,
+   `publishedDate` now. See `system/router/api/widget.router.js`,
+   `system/controller/api/widget.controller.js`, `system/validation/widget.validation.js`.
 
 ### Step 4 - Create `themes/controller/<name>.controller.js`
 
@@ -549,7 +571,8 @@ View:
 - Quill widget: internal `system/view/admin/partials/quill-editor.ejs` (full toolbar, DO NOT edit
   or include it from a theme). It is rendered automatically by the global
   `asLogin(dataReturn)` (`system/helper/editor.js`) for `post.content` or by
-  `asLoginWidgets(widgets, { login })` for `widget.content` when `login` is true. Each rendered
+  `asLoginWidgets(widgets, { login })` (or `await context.getWidget(category)` which packages
+  fetch + `asLoginWidgets`) for `widget.content` when `login` is true. Each rendered
   holder gets a unique random id, its own `field` in `mirrel-data-json`, and
   `data-quill-placeholder` (`Write content...`), safe for many editors per page. `title` and
   `h1`..`h6` are not Quill widgets: `asLogin` / `asLoginWidgets` render them with
